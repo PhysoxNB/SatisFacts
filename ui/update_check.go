@@ -10,7 +10,7 @@ import (
 
 // AppVersion is the current version of the application.
 // This must be bumped manually on each release.
-const AppVersion = "2.0.0"
+const AppVersion = "2.1.0"
 
 // UpdateCheckResult holds the result of a version check.
 type UpdateCheckResult struct {

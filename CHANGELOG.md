@@ -17,6 +17,20 @@ How to use this file:
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-10
+
+### Added
+- New Mods section in the Extras tab listing every mod that was active when the save was made, with mod ID and version.
+
+### Changed
+- The "Creative Mode" card in the Overview tab is now called "Advanced Game Settings" and notes that they were enabled at some point, since the game keeps that flag even after all settings are turned off again.
+- HTML report now opens in the language set in the app instead of always English, and remembers the last language picked via the flag buttons.
+- The Open Report button is now highlighted once a report has been generated.
+
+### Fixed
+- Creative Mode was shown as enabled for almost every save; the flag was read from the wrong place in the save header.
+- Generating a report twice from the same save now gives an identical file; the map data was stored in a random order before.
+
 ## [2.0.0] - The Big One – Desktop App, Save Editor & Analytics Overhaul (2026-11-05)
 
 ### Added

@@ -213,6 +213,26 @@
             c.appendChild(ckSection);
         }
 
+        // --- Mods ---
+        // Comes from the save header, so it's the mods that were loaded when the
+        // game saved. Can be 100+ on big modded saves, so the table scrolls.
+        var mods = (d.header && d.header.Mods) || [];
+        if (mods.length > 0) {
+            var modSection = section(t('section.mods') + ' (' + fmt(mods.length) + ')');
+            modSection.classList.add('auto-width');
+            var modRows = mods.map(function(m) {
+                return [esc(m.name || m.reference), esc(m.reference), esc(m.version)];
+            });
+            modSection.appendChild(sortableTable(
+                [{label: t('col.mod'), width: '300px'},
+                {label: t('col.mod_reference'), width: '240px'},
+                {label: t('col.version'), width: '100px'}],
+                modRows,
+                {scrollable: modRows.length > 15, autoWidth: true}
+            ));
+            c.appendChild(modSection);
+        }
+
         // Show a message if no extras data is available
         if (c.children.length === 0) {
             c.appendChild(emptyState(t('empty.no_extras_data')));

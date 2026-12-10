@@ -14,7 +14,10 @@ func (e *ExtractedData) processLightweightBuildables(sp map[string]interface{}) 
 	typeTransforms, _ := sp["typeTransforms"].(map[string][]float64)
 	typeBeamLengths, _ := sp["typeBeamLengths"].(map[string][]float64)
 
-	for typePath, count := range typeCounts {
+	// Sorted so the map entries (and with them the map's type list) come out
+	// in the same order every run.
+	for _, typePath := range sortedKeys(typeCounts) {
+		count := typeCounts[typePath]
 		if isInternalSystem(typePath) {
 			continue
 		}

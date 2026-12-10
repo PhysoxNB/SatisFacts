@@ -1,4 +1,5 @@
-    // Current UI language: 'en' or 'de'. Changed by the language toggle.
+    // Current UI language: 'en' or 'de'. Set in init() once the data is
+    // loaded (see initialLanguage in app.js) and changed by the flag toggle.
     var LANG = 'en';
 
     // t() looks up a UI string in the current language's UI strings table.

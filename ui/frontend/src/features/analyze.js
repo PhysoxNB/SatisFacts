@@ -4,6 +4,14 @@ import { t } from '../i18n';
 let lastReportPath = '';
 let analyzeProgressListenerRegistered = false;
 
+// Once a report is ready, "Open Report" is the obvious next step, so it gets
+// the blue primary look and "Generate Report" goes back to a normal button.
+// Reset (new save, new run) swaps them back.
+function setReportReady(ready) {
+    $('btn-analyze').classList.toggle('btn-primary', !ready);
+    $('btn-open-report').classList.toggle('btn-primary', ready);
+}
+
 export function resetAnalyzeUI() {
     $('analyze-progress').classList.add('hidden');
     $('analyze-step-list').innerHTML = '';
@@ -15,6 +23,7 @@ export function resetAnalyzeUI() {
     $('analyze-progress-phase').textContent = '';
     $('analyze-result').classList.add('hidden');
     $('btn-open-report').disabled = true;
+    setReportReady(false);
     lastReportPath = '';
 }
 
@@ -98,6 +107,7 @@ export function initAnalyze() {
         try {
             btnAnalyze.disabled = true;
             btnOpenReport.disabled = true;
+            setReportReady(false);
             $('btn-analyze-cancel').classList.remove('hidden');
             showInlineProgress('analyze', t('analyze.starting'));
             $('analyze-step-list').innerHTML = '';
@@ -132,6 +142,7 @@ export function initAnalyze() {
                 ${optimizeHint}
             `;
             btnOpenReport.disabled = false;
+            setReportReady(true);
             const hintBtn = $('btn-hint-optimize');
             if (hintBtn) {
                 hintBtn.addEventListener('click', () => {

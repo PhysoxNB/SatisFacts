@@ -3,6 +3,7 @@ package extraction
 import (
 	"encoding/base64"
 	"encoding/json"
+	"sort"
 	"strings"
 )
 
@@ -36,6 +37,8 @@ func loadResourceNodeEntries() []resourceNodeEntry {
 			FrackingCore: v.FrackingCore,
 		})
 	}
+	// Same reason as the buildings in BuildMapData: keep the order stable.
+	sort.Slice(result, func(i, j int) bool { return result[i].InstanceName < result[j].InstanceName })
 	return result
 }
 

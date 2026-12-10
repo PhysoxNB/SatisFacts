@@ -430,6 +430,7 @@ func (a *App) AnalyzeSave(savePath string, outputDir string, includeMap bool) (r
 		"SaveDateTime":        header.SaveDateTime,
 		"SaveHeaderType":      header.SaveHeaderType,
 		"IsModdedSave":        header.IsModdedSave,
+		"Mods":                header.Mods(),
 		"CreativeModeEnabled": header.CreativeModeEnabled,
 		"PlayDurationSeconds": header.PlayDurationSeconds,
 	}
@@ -457,6 +458,7 @@ func (a *App) AnalyzeSave(savePath string, outputDir string, includeMap bool) (r
 		UIStrings:           extraction.GetUIStrings(),
 		UIStringsDe:         extraction.GetUIStringsDe(),
 		MapData:             mapData,
+		DefaultLang:         extraction.GetCurrentDisplayLang(),
 	}
 	report.Analytics = analyticsResult
 

@@ -514,8 +514,27 @@
         });
     }
 
+    // The last flag someone clicked is kept in localStorage, so every report
+    // opens in that language. Browsers can block localStorage for file://
+    // pages, hence the try/catch - then we just don't remember it.
+    var LANG_STORAGE_KEY = 'satisfacts-report-lang';
+
+    function rememberLanguage(lang) {
+        try { localStorage.setItem(LANG_STORAGE_KEY, lang); } catch (e) {}
+    }
+
+    // Order: flag clicked last time > app language the report was made with > English.
+    function initialLanguage() {
+        var stored = null;
+        try { stored = localStorage.getItem(LANG_STORAGE_KEY); } catch (e) {}
+        if (stored === 'en' || stored === 'de') return stored;
+        if (DATA.defaultLang === 'en' || DATA.defaultLang === 'de') return DATA.defaultLang;
+        return 'en';
+    }
+
     function switchLanguage(newLang) {
         if (newLang !== 'en' && newLang !== 'de') return;
+        rememberLanguage(newLang);
         if (newLang === LANG) return;
         LANG = newLang;
         updateFlagActive();
@@ -557,6 +576,7 @@
         var app = document.getElementById('app');
         try {
             DATA = await loadData();
+            LANG = initialLanguage();
             loading.style.display = 'none';
             app.style.display = 'block';
 

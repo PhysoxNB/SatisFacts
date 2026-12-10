@@ -306,8 +306,14 @@ func BuildMapData(ext *ExtractedData) *MapData {
 
 	stationIDKeys := sortedKeys(ext.rawTrainStationIDs)
 
+	// Go map order is random on every run, so we walk the buildings in name
+	// order. Otherwise object indices and type order change each time and two
+	// reports of the same save never match.
+	buildingNames := sortedKeys(ext.BuildingFacts)
+
 	// 1. Buildings from BuildingFacts
-	for instanceName, bf := range ext.BuildingFacts {
+	for _, instanceName := range buildingNames {
+		bf := ext.BuildingFacts[instanceName]
 		if !bf.HasTransform {
 			continue
 		}
@@ -483,7 +489,8 @@ func BuildMapData(ext *ExtractedData) *MapData {
 		}
 		for _, kind := range collectibleKinds {
 			typeIdx := getTypeIdx(kind.typePath)
-			for ref, pos := range kind.positions {
+			for _, ref := range sortedKeys(kind.positions) {
+				pos := kind.positions[ref]
 				if kind.collected[ref] {
 					continue
 				}
@@ -578,7 +585,8 @@ func BuildMapData(ext *ExtractedData) *MapData {
 	const snapRadiusM = 15.0
 	type gridKey struct{ x, y int }
 	buildingGrid := make(map[gridKey][][2]float64)
-	for _, bf := range ext.BuildingFacts {
+	for _, name := range buildingNames {
+		bf := ext.BuildingFacts[name]
 		if !bf.HasTransform {
 			continue
 		}

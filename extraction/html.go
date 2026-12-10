@@ -149,6 +149,7 @@ type ReportData struct {
 	Icons               map[string]string      `json:"icons,omitempty"`              // class name -> base64 data URI
 	MapData             *MapData               `json:"mapData,omitempty"`            // compact map data for the map tab
 	MapColors           map[string]string      `json:"mapColors,omitempty"`          // custom map category colors (cat name -> hex)
+	DefaultLang         string                 `json:"defaultLang,omitempty"`        // app language when the report was made ("en"/"de")
 }
 
 // GenerateHTML creates a single-file interactive HTML report with embedded

@@ -48,7 +48,6 @@ type SaveHeader struct {
 	SaveIdentifier       string
 	PartitionEnabledFlag int32
 	CreativeModeEnabled  int32
-	ExtraField           int32
 }
 
 // VersionContext carries the version numbers we branch on while parsing.
@@ -141,30 +140,20 @@ func ParseHeader(r *BinaryReader) (*SaveHeader, *VersionContext, error) {
 		header.PartitionEnabledFlag = r.ReadInt32()
 	}
 
-	// Quirk: v13 puts the creative-mode flag before the checksum.
-	if header.SaveHeaderType == 13 {
+	// From v13 on the checksum is an Unreal FMD5Hash: an int32 "is valid" flag,
+	// then the 16 hash bytes (only if valid), then the creative mode flag.
+	// We used to read 16 bytes flat here, which made us take the last 4 hash
+	// bytes as the creative flag - so nearly every save showed "Creative Mode:
+	// Yes". Every real v13/v14 save we have checked has exactly this layout.
+	if ctx.HeaderIsAtLeast(HeaderAddedIsCreativeMode) {
+		if r.ReadInt32() != 0 {
+			r.ReadBytes(16)
+		}
 		header.CreativeModeEnabled = r.ReadInt32()
-	}
-
-	// Checksum (version >= 6). Always a raw 16-byte hash; it never grew a
-	// bIsValid prefix, so this stays 16 bytes for every header version.
-	if ctx.HeaderIsAtLeast(HeaderLookAtTheComment) {
-		r.ReadBytes(16) // 16-byte consistency hash
-	}
-
-	// ...and v13 also tacks an extra int32 on after the checksum.
-	if header.SaveHeaderType == 13 {
-		header.ExtraField = r.ReadInt32()
-	}
-
-	// Creative mode (version >= 13), except v13 which we already handled above.
-	if ctx.HeaderIsAtLeast(HeaderAddedIsCreativeMode) && header.SaveHeaderType != 13 {
-		header.CreativeModeEnabled = r.ReadInt32()
-	}
-
-	// v14 has one more int32 here.
-	if header.SaveHeaderType == 14 {
-		header.ExtraField = r.ReadInt32()
+	} else if ctx.HeaderIsAtLeast(HeaderLookAtTheComment) {
+		// Older headers: no real saves here to check against, so this keeps
+		// the old behaviour (16 hash bytes, no flag in front).
+		r.ReadBytes(16)
 	}
 
 	return header, ctx, nil

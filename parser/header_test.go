@@ -50,8 +50,7 @@ func (b *headerBuilder) asciiString(s string) *headerBuilder {
 }
 
 // buildHeader constructs a byte stream matching ParseHeader's field order for
-// a given SaveHeaderType, following the exact same version gates the parser
-// checks (HeaderIsAtLeast, plus the v13/v14 quirks).
+// a given SaveHeaderType (13 and up).
 func buildHeader(headerType int32) []byte {
 	b := &headerBuilder{}
 	b.i32(headerType) // SaveHeaderType
@@ -82,30 +81,17 @@ func buildHeader(headerType int32) []byte {
 		b.i32(1) // PartitionEnabledFlag
 	}
 
-	// Quirk: v13 puts creative-mode before the checksum.
-	if headerType == 13 {
-		b.i32(1) // CreativeModeEnabled
-	}
-
-	b.bytes(16) // checksum, always 16 bytes
-
-	if headerType == 13 {
-		b.i32(99) // ExtraField, after the checksum
-	}
-	if headerType >= HeaderAddedIsCreativeMode && headerType != 13 {
-		b.i32(1) // CreativeModeEnabled
-	}
-	if headerType == 14 {
-		b.i32(99) // ExtraField
-	}
+	// FMD5Hash: "is valid" flag + 16 hash bytes, then the creative flag.
+	// Same layout as the real v13/v14 saves.
+	b.i32(1)
+	b.bytes(16)
+	b.i32(1) // CreativeModeEnabled
 
 	return b.buf
 }
 
 func TestParseHeaderConsumesExactBytes(t *testing.T) {
-	// v13 and v14 exercise the documented quirks; v20 stands in for every
-	// "normal" version above 14 (no quirks, no FMD5Hash bIsValid prefix).
-	for _, headerType := range []int32{13, 14, 15, 20} {
+	for _, headerType := range []int32{13, 14, 15} {
 		t.Run(fmt.Sprintf("v%d", headerType), func(t *testing.T) {
 			buf := buildHeader(headerType)
 			r := NewBinaryReader(buf)
@@ -122,9 +108,30 @@ func TestParseHeaderConsumesExactBytes(t *testing.T) {
 					"a mismatch here desyncs everything parsed after the header",
 					headerType, r.Position(), len(buf))
 			}
-			if headerType != 13 && header.CreativeModeEnabled != 1 {
+			if header.CreativeModeEnabled != 1 {
 				t.Errorf("CreativeModeEnabled = %d, want 1 (field got mapped to the wrong offset)", header.CreativeModeEnabled)
 			}
 		})
+	}
+}
+
+// Copied from the end of a real v14 header (Zentrallager(6).sav): valid flag,
+// hash, creative flag 0. The hash ends in non-zero bytes, which is exactly
+// what we used to report as "creative mode on".
+func TestParseHeaderCreativeFlagRealBytes(t *testing.T) {
+	buf := buildHeader(14)
+	tail := []byte{
+		0x01, 0x00, 0x00, 0x00,
+		0x5c, 0xc7, 0x6e, 0xcf, 0x34, 0x1d, 0xc0, 0x1b, 0x66, 0xf2, 0x76, 0x23, 0x6c, 0x37, 0x54, 0xff,
+		0x00, 0x00, 0x00, 0x00,
+	}
+	copy(buf[len(buf)-len(tail):], tail)
+
+	header, _, err := ParseHeader(NewBinaryReader(buf))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if header.CreativeModeEnabled != 0 {
+		t.Errorf("CreativeModeEnabled = %d, want 0", header.CreativeModeEnabled)
 	}
 }
