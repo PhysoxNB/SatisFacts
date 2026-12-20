@@ -43,7 +43,7 @@
   },
   "consumers": {
     "MinerMk1": {
-      "base_mw": 4
+      "base_mw": 5
     },
     "MinerMk2": {
       "base_mw": 15
@@ -89,7 +89,7 @@
     },
     "Locomotive": {
       "base_mw": 25,
-      "note": "Electric Locomotive: requires a minimum of 25 MW at all times, even parked. Draws up to 110 MW while accelerating, but the save file does not store the live draw, so only the guaranteed minimum is counted."
+      "note": "Electric Locomotive: 25 MW minimum, even parked, up to 110 MW while accelerating. The live draw is read from the save, the minimum is only a fallback."
     },
     "TrainDockingStation": {
       "base_mw": 50,
@@ -98,6 +98,24 @@
     "TrainStation": {
       "base_mw": 50,
       "note": "Rated maximum shown on power graphs; the live draw stored in saves is 0.1 MW (idle)"
+    },
+    "PipeHyperStart": {
+      "base_mw": 10,
+      "note": "Hypertube Entrance"
+    },
+    "TruckStation": {
+      "base_mw": 20,
+      "note": "Same for the Fluid Truck Station"
+    },
+    "CeilingLight": {
+      "base_mw": 2
+    },
+    "StreetLight": {
+      "base_mw": 1
+    },
+    "Floodlight": {
+      "base_mw": 6,
+      "note": "Flood Light Tower and Wall-Mounted Flood Light"
     },
     "WaterPump": {
       "base_mw": 20
@@ -108,8 +126,9 @@
     "OilPump": {
       "base_mw": 40
     },
-    "ResourceWellPressurizer": {
-      "base_mw": 150
+    "FrackingSmasher": {
+      "base_mw": 150,
+      "note": "Resource Well Pressurizer"
     },
     "ResourceWellExtractor": {
       "base_mw": 0

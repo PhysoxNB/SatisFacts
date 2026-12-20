@@ -112,6 +112,18 @@ func (e *ExtractedData) buildTrackGraph() *trackGraph {
 
 	// Signals enforce one-way travel. A signal allows observed -> guarded
 	// but blocks guarded -> observed. We remove the blocked edges.
+	//
+	// Two signals facing each other mean the track is open both ways, so
+	// collect what's allowed first and leave those spots alone.
+	type hop struct{ from, to string }
+	allowed := make(map[hop]bool)
+	for _, sig := range e.rawSignals {
+		for _, observed := range sig.Observed {
+			for _, guarded := range sig.Guarded {
+				allowed[hop{observed, guarded}] = true
+			}
+		}
+	}
 	for _, sigKey := range sortedKeys(e.rawSignals) {
 		sig := e.rawSignals[sigKey]
 		for _, guardedPath := range sig.Guarded {
@@ -120,6 +132,9 @@ func (e *ExtractedData) buildTrackGraph() *trackGraph {
 				continue
 			}
 			for _, observedPath := range sig.Observed {
+				if allowed[hop{guardedPath, observedPath}] {
+					continue
+				}
 				observedIdx, ok := g.nodeIdx[observedPath]
 				if !ok {
 					continue
@@ -302,6 +317,47 @@ func (g *trackGraph) findNearestNode(pos [3]float64) int {
 		}
 	}
 	return bestIdx
+}
+
+// trackStop is a station on a train's timetable.
+type trackStop struct {
+	pos   [3]float64
+	track string // the station's own track piece
+	found bool
+}
+
+// stopNodes returns both ends of the station's own track. The nearest node is
+// only a fallback, it often belongs to the next piece or a parallel track.
+func (g *trackGraph) stopNodes(s trackStop) []int {
+	var nodes []int
+	for _, end := range []string{".TrackConnection0", ".TrackConnection1"} {
+		if idx, ok := g.nodeIdx[s.track+end]; ok {
+			nodes = append(nodes, idx)
+		}
+	}
+	if len(nodes) == 0 {
+		if idx := g.findNearestNode(s.pos); idx >= 0 {
+			nodes = append(nodes, idx)
+		}
+	}
+	return nodes
+}
+
+// stopDistance is the shortest way between two stations in meters, or 0 if
+// there is none.
+func (g *trackGraph) stopDistance(from, to trackStop) float64 {
+	if !from.found || !to.found {
+		return 0
+	}
+	best := 0.0
+	for _, src := range g.stopNodes(from) {
+		for _, dst := range g.stopNodes(to) {
+			if d := g.dijkstra(src, dst); d > 0 && (best == 0 || d < best) {
+				best = d
+			}
+		}
+	}
+	return best
 }
 
 // dijkstra runs a standard shortest-path search and returns the distance in

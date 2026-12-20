@@ -1,6 +1,7 @@
 package extraction
 
 import (
+	"math"
 	"strings"
 )
 
@@ -16,6 +17,21 @@ var somersloopMaxSlots = map[string]int{
 	"blender":      4,
 	"hadron":       4,
 	"quantum":      4,
+}
+
+func somersloopSlots(typeLower string) int {
+	for key, slots := range somersloopMaxSlots {
+		if strings.Contains(typeLower, key) {
+			return slots
+		}
+	}
+	return 1
+}
+
+// sloopMultiplier turns a somersloop count into the output multiplier,
+// e.g. 2 out of 4 slots is 1.5x.
+func sloopMultiplier(typeLower string, count float32) float64 {
+	return 1.0 + float64(count)/float64(somersloopSlots(typeLower))
 }
 
 // ClockSpeedResult is the clock speed and production boost for one building.
@@ -62,14 +78,10 @@ func ExtractClockSpeeds(facts map[string]*BuildingFacts) (clockSpeeds map[string
 				if isExtractor {
 					productionBoosts[instanceName] = bf.CurrentProductionBoost
 				} else {
-					maxSlots := 1
-					for key, slots := range somersloopMaxSlots {
-						if strings.Contains(typeLower, key) {
-							maxSlots = slots
-							break
-						}
-					}
-					somersloopCount := int(bf.CurrentProductionBoost-float32(1)) * maxSlots
+					// Half filled buildings have a boost like 1.5, so only round
+					// after multiplying.
+					slots := float64(somersloopSlots(typeLower))
+					somersloopCount := int(math.Round(float64(bf.CurrentProductionBoost-1) * slots))
 					if somersloopCount > 0 {
 						productionBoosts[instanceName] = float32(somersloopCount)
 					}

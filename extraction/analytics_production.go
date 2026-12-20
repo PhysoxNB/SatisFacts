@@ -30,7 +30,8 @@ func calculateProductionAnalytics(input AnalyticsInput) map[string]interface{} {
 	minerDetails := map[string]interface{}{}
 	productionByResource := map[string]interface{}{}
 
-	for btype, count := range input.Buildings {
+	for _, btype := range sortedKeys(input.Buildings) {
+		count := input.Buildings[btype]
 		typeLower := strings.ToLower(btype)
 		if !strings.Contains(typeLower, "miner") || strings.Contains(typeLower, "portable") {
 			continue
@@ -303,7 +304,8 @@ func calculateProductionAnalytics(input AnalyticsInput) map[string]interface{} {
 	fluidExtractors := map[string]interface{}{}
 	fluidExtractorDetails := map[string]interface{}{}
 
-	for btype, count := range input.Buildings {
+	for _, btype := range sortedKeys(input.Buildings) {
+		count := input.Buildings[btype]
 		typeLower := strings.ToLower(btype)
 		if !(strings.Contains(typeLower, "frackingextractor") || strings.Contains(typeLower, "waterpump") ||
 			strings.Contains(typeLower, "oilpump") || strings.Contains(typeLower, "resourcewell")) {

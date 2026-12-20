@@ -89,6 +89,12 @@ type ResourceWellData struct {
 // ItemDisplayNamesDataFile holds item_display_names.json content.
 type ItemDisplayNamesDataFile map[string]string
 
+// ItemStacksDataFile holds item_stacks.json content, both keyed by item class.
+type ItemStacksDataFile struct {
+	StackSizes map[string]int `json:"stack_sizes"`
+	Fluids     []string       `json:"fluids"`
+}
+
 // Parsed data files, loaded once at startup.
 var (
 	powerDataLoaded            *PowerDataFile
@@ -96,6 +102,7 @@ var (
 	storageDataLoaded          *StorageDataFile
 	collectiblePositionsLoaded *CollectiblePositionsData
 	resourceWellsLoaded        ResourceWellsDataFile
+	itemStacksLoaded           *ItemStacksDataFile
 	itemDisplayNamesLoaded     ItemDisplayNamesDataFile
 	itemDisplayNamesDeLoaded   ItemDisplayNamesDataFile
 )
@@ -109,6 +116,9 @@ func LoadDataFiles(dataDir string) error {
 		return err
 	}
 	if err := loadEmbeddedJSON("report/data/storage_data.json", &storageDataLoaded); err != nil {
+		return err
+	}
+	if err := loadEmbeddedJSON("report/data/item_stacks.json", &itemStacksLoaded); err != nil {
 		return err
 	}
 

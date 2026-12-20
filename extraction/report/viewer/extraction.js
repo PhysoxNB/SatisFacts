@@ -102,7 +102,7 @@
                 [{label: t('col.resource'), width: '200px'},
                 {label: t('col.extractors'), type: 'number', width: '100px'},
                 {label: t('col.theoretical'), type: 'number', width: '120px'},
-                {label: t('col.current_output'), type: 'number', width: '130px'}],
+                {label: t('col.max_with_belts'), type: 'number', width: '170px'}],
                 resRows,
                 {autoWidth: true}
             ));

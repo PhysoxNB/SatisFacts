@@ -538,7 +538,7 @@ export default {
     'help.feat_depot_desc': 'Drag and drop to reorder items in the Dimensional Depot, or use the auto-sort buttons (A–Z, Most Space, Least Space). The order in the save file determines the display order in-game. Load items, rearrange them, preview the changes, and save a new file.',
     'help.feat_belts': 'Belt & Pipe Upgrade',
     'help.feat_belts_desc': 'Upgrade all conveyor belts, lifts, and pipelines to a higher Mk tier in one click. The tool scans your save for all belts/lifts/pipes, shows you the inventory by Mk level, and lets you choose a target tier. Everything is upgraded in-place — no structural changes to the save.',
-    'help.feat_belts_hub': '<strong>HUB Tier detection</strong> — The tool detects which tiers you\'ve unlocked and warns if you try to upgrade above them. Enable <em>Allow upgrading above unlocked tiers</em> to override.',
+    'help.feat_belts_hub': '<strong>HUB Tier detection</strong> — The tool detects which tiers you\'ve unlocked and only offers those. Enable <em>Allow upgrading above unlocked tiers</em> to pick a higher one.',
     'help.feat_belts_pipes': '<strong>Pipelines</strong> — Only 2 tiers exist. Mk1 pipes can be upgraded to Mk2.',
     'help.feat_belts_modded': '<strong>Modded content</strong> — Belts, lifts, or pipes from mods (e.g. modded Mk3+ pipes) are detected and listed but cannot be upgraded. They are left untouched in the output save.',
     'help.feat_blueprints': 'Blueprint Categories',

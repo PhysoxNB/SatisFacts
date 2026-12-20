@@ -565,8 +565,26 @@ func calculateStorageAnalytics(input AnalyticsInput) map[string]interface{} {
 		}
 	}
 
+	// Boxes and blueprint storages come from the container list, because
+	// input.Buildings doesn't have the blueprint storage.
+	var storageBoxes, blueprintStorages int
+	for _, container := range input.StorageContainerDetails {
+		// Class name only, the Integrated Storage sits in the StoragePlayer folder.
+		lower := strings.ToLower(classNameFromPath(container.Type))
+		if strings.Contains(lower, "storageblueprint") {
+			blueprintStorages++
+		} else if strings.Contains(lower, "storageplayer") || strings.Contains(lower, "storagemedkit") ||
+			strings.Contains(lower, "storagehazard") {
+			storageBoxes++
+		}
+	}
+	totalSlots += storageBoxes * storageDataLoaded.Containers["StorageBox"].Slots
+	totalSlots += blueprintStorages * storageDataLoaded.Containers["StorageBlueprint"].Slots
+
 	return map[string]interface{}{
 		"containers": map[string]interface{}{
+			"box":               map[string]interface{}{"count": storageBoxes, "slots": storageDataLoaded.Containers["StorageBox"].Slots},
+			"blueprint":         map[string]interface{}{"count": blueprintStorages, "slots": storageDataLoaded.Containers["StorageBlueprint"].Slots},
 			"standard":          map[string]interface{}{"count": storageMk1, "slots": storageDataLoaded.Containers["StorageContainer"].Slots},
 			"industrial":        map[string]interface{}{"count": industrialContainers, "slots": storageDataLoaded.Containers["StorageContainer_Mk2"].Slots},
 			"dimensional_depot": map[string]interface{}{"count": dimensionalDepots, "slots": storageDataLoaded.Containers["CentralStorage"].Slots},
@@ -824,6 +842,9 @@ func calculateNuclearWasteAnalytics(input AnalyticsInput) map[string]interface{}
 			clockSpeed = 100
 		}
 		clockMult := clockSpeed / 100
+		if !plant.Producing {
+			clockMult = 0 // idle plants make no power and no waste
+		}
 
 		powerOutput := baseMW * clockMult
 		totalPowerOutput += powerOutput

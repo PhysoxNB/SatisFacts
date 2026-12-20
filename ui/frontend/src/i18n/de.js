@@ -538,7 +538,7 @@ export default {
     'help.feat_depot_desc': 'Drag & Drop zum Sortieren der Items im Dimensionalen Depot, oder nutze die Auto-Sortierung (A–Z, Meiste Stapelgröße, Wenigste Stapelgröße). Die Reihenfolge im Save-File bestimmt die Anzeigereihenfolge im Spiel. Items laden, neu anordnen, Vorschau der Änderungen ansehen und neues File speichern.',
     'help.feat_belts': 'Band- & Rohr-Upgrade',
     'help.feat_belts_desc': 'Upgrade aller Förderbänder, Lifte und Pipelines auf ein höheres Mk-Level mit einem Klick. Das Tool scannt dein Save nach allen Bändern/Liften/Rohren, zeigt das Inventar nach Mk-Level und lässt dich eine Ziel-Stufe wählen. Alles wird direkt upgegradet — keine strukturellen Änderungen am Save.',
-    'help.feat_belts_hub': '<strong>HUB-Stufen-Erkennung</strong> — Das Tool erkennt, welche Stufen du freigeschaltet hast, und warnt, wenn du darüber upgraden willst. Aktiviere <em>Upgrade über freigeschaltete Stufen erlauben</em>, um zu überschreiben.',
+    'help.feat_belts_hub': '<strong>HUB-Stufen-Erkennung</strong> — Das Tool erkennt, welche Stufen du freigeschaltet hast, und bietet nur diese an. Aktiviere <em>Upgrade über freigeschaltete Stufen erlauben</em>, um eine höhere auszuwählen.',
     'help.feat_belts_pipes': '<strong>Pipelines</strong> — Es existieren nur 2 Stufen. Mk1-Rohre können auf Mk2 geupgradet werden.',
     'help.feat_belts_modded': '<strong>Mod-Inhalte</strong> — Bänder, Lifte oder Rohre aus Mods (z.B. modded Mk3+-Rohre) werden erkannt und aufgelistet, können aber nicht geupgradet werden. Sie bleiben im Ausgabe-Save unverändert.',
     'help.feat_blueprints': 'Bauplan-Kategorien',

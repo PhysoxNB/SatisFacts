@@ -314,7 +314,7 @@ func BuildMapData(ext *ExtractedData) *MapData {
 	// 1. Buildings from BuildingFacts
 	for _, instanceName := range buildingNames {
 		bf := ext.BuildingFacts[instanceName]
-		if !bf.HasTransform {
+		if !bf.HasTransform || isHypertubeEntrance(bf.TypePath) || isPoweredLight(bf.TypePath) {
 			continue
 		}
 		// Classified once per distinct class name (classInfoFor is a shared
@@ -587,7 +587,7 @@ func BuildMapData(ext *ExtractedData) *MapData {
 	buildingGrid := make(map[gridKey][][2]float64)
 	for _, name := range buildingNames {
 		bf := ext.BuildingFacts[name]
-		if !bf.HasTransform {
+		if !bf.HasTransform || isHypertubeEntrance(bf.TypePath) || isPoweredLight(bf.TypePath) {
 			continue
 		}
 		bx := float64(bf.Translation[0]) / 100.0 // cm -> meters

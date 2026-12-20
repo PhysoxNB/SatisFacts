@@ -72,6 +72,11 @@ type TrainStats struct {
 	Stations              int
 	FreightPlatforms      int
 	FluidFreightPlatforms int
+
+	// Filled in by ResolvePowerCircuits. The viewer reads these from the power
+	// analytics, so they stay out of this JSON.
+	LocomotivePowerMW    float64 `json:"-"`
+	UnpoweredLocomotives int     `json:"-"`
 }
 
 type DroneStats struct {

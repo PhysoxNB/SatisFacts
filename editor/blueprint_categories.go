@@ -432,65 +432,53 @@ func mergeCategoryRecordsBinary(srcInfo, tgtInfo *BlueprintSubsystemInfo, source
 			len(srcElements), len(srcCategories))
 	}
 
-	// Build merged array: all target elements + source elements not in target
 	srcPropValue := sourceSD.Decompressed[srcInfo.BinaryDataStart+srcInfo.PropValueStart : srcInfo.BinaryDataStart+srcInfo.PropValueEnd]
 	tgtPropValue := targetSD.Decompressed[tgtInfo.BinaryDataStart+tgtInfo.PropValueStart : tgtInfo.BinaryDataStart+tgtInfo.PropValueEnd]
 
-	// Parse the array header from target to know how to rebuild
-	tgtR := parser.NewBinaryReader(tgtPropValue)
-	tgtCount := tgtR.ReadInt32()
-
-	// Read array header (old format) - we need to preserve it
-	tgtArrayHeaderStart := 4
-	tgtArrayHeaderEnd := tgtR.Position()
-
-	// Read struct elements from target
-	tgtStructStart := tgtR.Position()
-	_ = tgtCount
-	_ = tgtStructStart
-
-	// Parse source array header
-	srcR := parser.NewBinaryReader(srcPropValue)
-	srcCount := srcR.ReadInt32()
-	srcArrayHeaderEnd := srcR.Position()
-
-	// Now rebuild: target array header (with updated count) + target elements + source elements (filtered)
-	var merged []byte
-
-	// Copy target array header but update the count
-	merged = append(merged, tgtPropValue[:tgtArrayHeaderEnd]...)
-
-	// Count how many source elements we'll add
-	addCount := int32(0)
-	for i, sc := range srcCategories {
-		if !tgtNames[strings.ToLower(sc.CategoryName)] {
-			addCount++
-			_ = i
-		}
-	}
-
-	// Update the count in the merged header
-	newCount := int32(len(tgtElements)) + addCount
-	binary.LittleEndian.PutUint32(merged[0:4], uint32(newCount))
-
-	// Copy target struct elements
+	// All target elements, then the source elements the target doesn't have yet
+	elements := make([][]byte, 0, len(tgtElements)+len(srcElements))
 	for _, elem := range tgtElements {
-		merged = append(merged, tgtPropValue[elem.StartByte:elem.EndByte]...)
+		elements = append(elements, tgtPropValue[elem.StartByte:elem.EndByte])
 	}
-
-	// Copy source struct elements that aren't in target
 	for i, elem := range srcElements {
 		if !tgtNames[strings.ToLower(srcCategories[i].CategoryName)] {
-			merged = append(merged, srcPropValue[elem.StartByte:elem.EndByte]...)
+			elements = append(elements, srcPropValue[elem.StartByte:elem.EndByte])
 		}
 	}
 
-	finalCount := int(newCount)
-	_ = srcCount
-	_ = srcArrayHeaderEnd
-	_ = tgtArrayHeaderStart
+	return rebuildStructArray(tgtPropValue, elements, tgtInfo.UseCompleteTag), len(elements), nil
+}
 
-	return merged, finalCount, nil
+// rebuildStructArray returns an ArrayProperty<StructProperty> value with the given
+// elements and the array header of oldValue. In the old format that header also
+// has an inner tag with the size of all elements, which has to be kept and updated.
+func rebuildStructArray(oldValue []byte, elements [][]byte, useCompleteTag bool) []byte {
+	r := parser.NewBinaryReader(oldValue)
+	r.ReadInt32() // count
+	innerSizePos := -1
+	if !useCompleteTag {
+		r.ReadString() // hName
+		r.ReadString() // hType
+		innerSizePos = r.Position()
+		r.ReadInt32()  // hBinSize
+		r.ReadInt32()  // hIdx
+		r.ReadString() // hSubtype
+		r.Skip(16)
+		if r.ReadUInt8() != 0 {
+			r.Skip(16)
+		}
+	}
+	headerEnd := r.Position()
+
+	value := append([]byte(nil), oldValue[:headerEnd]...)
+	for _, elem := range elements {
+		value = append(value, elem...)
+	}
+	binary.LittleEndian.PutUint32(value, uint32(len(elements)))
+	if innerSizePos >= 0 {
+		binary.LittleEndian.PutUint32(value[innerSizePos:], uint32(len(value)-headerEnd))
+	}
+	return value
 }
 
 // arrayStructElement represents a single struct element's byte range within the array property value.

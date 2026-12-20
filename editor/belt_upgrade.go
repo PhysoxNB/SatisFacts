@@ -53,7 +53,7 @@ type BeltInventoryEntry struct {
 
 // BeltUpgradeResult reports what was upgraded.
 type BeltUpgradeResult struct {
-	Upgraded int `json:"upgraded"`
+	Upgraded int `json:"upgraded"` // belts, lifts and pipes
 	Patches  int `json:"patches"`
 }
 
@@ -88,6 +88,49 @@ func MaxUnlockedMk(hubTier int) (beltMk, liftMk, pipeMk int) {
 	liftMk = tierToMaxLiftMk[hubTier]
 	pipeMk = tierToMaxPipeMk[hubTier]
 	return
+}
+
+// UnlockedMk returns the highest Mk of each type the save has really unlocked,
+// read from the available recipes. The HUB tier alone isn't enough, because the
+// milestone with the belts may still be missing. ok is false if the save doesn't
+// list any belt or pipe recipes.
+func UnlockedMk(decompressed []byte, ctx *parser.VersionContext) (beltMk, liftMk, pipeMk int, ok bool) {
+	_, levels, _, _, err := ParseBodyLevels(decompressed, ctx)
+	if err != nil {
+		return 0, 0, 0, false
+	}
+	for _, l := range levels {
+		if !l.IsPersistent || l.ObjectCount == 0 {
+			continue
+		}
+		toc := decompressed[l.TocDataStart:l.TocDataEnd]
+		_, classes, _ := objectSortKeys(toc, l.TocHeaderOffsets, ctx)
+		for i, class := range classes {
+			if !strings.HasSuffix(class, ".FGRecipeManager") {
+				continue
+			}
+			start := l.DataBlobStart + l.DataObjOffsets[i]
+			data := decompressed[start : start+l.DataObjSizes[i]]
+			has := func(recipe string) bool {
+				return bytes.Contains(data, []byte(".Recipe_"+recipe+"_C"))
+			}
+			for mk := 1; mk <= 6; mk++ {
+				if has("ConveyorBeltMk" + strconv.Itoa(mk)) {
+					beltMk = mk
+				}
+				if has("ConveyorLiftMk" + strconv.Itoa(mk)) {
+					liftMk = mk
+				}
+			}
+			if has("PipelineMK2") {
+				pipeMk = 2
+			} else if has("Pipeline") {
+				pipeMk = 1
+			}
+			return beltMk, liftMk, pipeMk, beltMk+liftMk+pipeMk > 0
+		}
+	}
+	return 0, 0, 0, false
 }
 
 // SchematicTier maps schematic names (e.g. "1-2") to HUB tiers.
@@ -344,14 +387,9 @@ type UpgradeBeltsOptions struct {
 	TargetPipeMk int // target Mk for pipes (max 2 in Satisfactory)
 }
 
-// UpgradeBelts patches all conveyor belts, lifts, and/or pipelines in the
-// decompressed body to the target Mk tier. It works by scanning for
-// "ConveyorBeltMk<N>", "ConveyorLiftMk<N>", "ConveyorPipelineMk<N>" patterns
-// and replacing the Mk digit in-place. Since all Mk strings are the same
-// length, no offsets or sizes change.
-//
-// Processing order: highest source Mk first (e.g. Mk5->target before Mk4->target)
-// to avoid double-patching.
+// UpgradeBelts upgrades all conveyor belts, lifts and/or pipelines to the target
+// Mk tier. For belts and lifts only the Mk digit in their names changes, so no
+// offsets or sizes move. See patchBeltNames for what is and isn't touched.
 //
 // Before patching, path name collisions are detected and resolved: if two
 // belts of different Mk tiers share the same object ID, upgrading both to the
@@ -372,33 +410,7 @@ func UpgradeBelts(sd *SaveData, opts UpgradeBeltsOptions) (*BeltUpgradeResult, e
 	// Step 1: Detect and resolve path name collisions before Mk patching.
 	resolvePathCollisions(sd, opts, result)
 
-	// Step 2: Collect which types and source Mks to process
-	type patchJob struct {
-		baseName string
-		oldMk    byte
-		newMk    byte
-	}
-
-	var jobs []patchJob
-	targetMk := byte('0' + opts.TargetMk)
-
-	if opts.UpgradeBelts {
-		for mk := 5; mk >= 1; mk-- {
-			if mk >= opts.TargetMk {
-				continue
-			}
-			jobs = append(jobs, patchJob{"ConveyorBeltMk", byte('0' + mk), targetMk})
-		}
-	}
-	if opts.UpgradeLifts {
-		for mk := 5; mk >= 1; mk-- {
-			if mk >= opts.TargetMk {
-				continue
-			}
-			jobs = append(jobs, patchJob{"ConveyorLiftMk", byte('0' + mk), targetMk})
-		}
-	}
-	// Step 3: Upgrade pipes (Mk1->Mk2) if requested.
+	// Step 2: Upgrade pipes (Mk1->Mk2) if requested.
 	// Pipes use different class name patterns (Build_Pipeline vs Build_PipelineMK2)
 	// and require string length changes, so they can't use in-place digit patching.
 	if opts.UpgradePipes {
@@ -407,21 +419,93 @@ func UpgradeBelts(sd *SaveData, opts UpgradeBeltsOptions) (*BeltUpgradeResult, e
 			return result, err
 		}
 		result.Patches += pipeCount
-		result.Upgraded++
+		result.Upgraded += pipeCount
 	}
 
-	for _, job := range jobs {
-		searchStr := job.baseName + string(job.oldMk)
-		searchBytes := []byte(searchStr)
-
-		for _, j := range indexAll(sd.Decompressed, searchBytes) {
-			sd.Decompressed[j+len(searchBytes)-1] = job.newMk
-			result.Patches++
+	// Step 3: Upgrade belts and lifts.
+	var bases []string
+	if opts.UpgradeBelts {
+		bases = append(bases, string(BeltTypeBelt))
+	}
+	if opts.UpgradeLifts {
+		bases = append(bases, string(BeltTypeLift))
+	}
+	if len(bases) > 0 {
+		if err := patchBeltNames(sd, bases, opts.TargetMk, result); err != nil {
+			return result, err
 		}
-		result.Upgraded++
 	}
 
 	return result, nil
+}
+
+// patchBeltNames changes the Mk digit of every belt/lift below targetMk, together
+// with its recipe and everything that points to it. The same names also appear in
+// the unlocked recipes, the hotbars and the build statistics. Those must stay as
+// they are: changing them unlocked the target Mk and removed all the lower ones.
+func patchBeltNames(sd *SaveData, bases []string, targetMk int, result *BeltUpgradeResult) error {
+	body := sd.Decompressed
+
+	// References to a belt or lift can be in any object, e.g. its neighbours.
+	for _, base := range bases {
+		result.Patches += retagMk(body, base, targetMk, "_C_")
+	}
+
+	_, levels, _, _, err := ParseBodyLevels(body, sd.VersionCtx)
+	if err != nil {
+		return fmt.Errorf("parsing body: %w", err)
+	}
+	for _, l := range levels {
+		if l.ObjectCount == 0 {
+			continue
+		}
+		toc := body[l.TocDataStart:l.TocDataEnd]
+		_, classes, _ := objectSortKeys(toc, l.TocHeaderOffsets, sd.VersionCtx)
+		for i, class := range classes {
+			for _, base := range bases {
+				if len(lowerMkDigits([]byte(class), base, targetMk, "")) == 0 {
+					continue
+				}
+				header := toc[l.TocHeaderOffsets[i] : l.TocHeaderOffsets[i]+l.TocHeaderSizes[i]]
+				dataStart := l.DataBlobStart + l.DataObjOffsets[i]
+				data := body[dataStart : dataStart+l.DataObjSizes[i]]
+				result.Patches += retagMk(header, base, targetMk, "")
+				result.Patches += retagMk(data, base, targetMk, "")
+				result.Upgraded++
+			}
+		}
+	}
+	return nil
+}
+
+// retagMk overwrites the Mk digits found by lowerMkDigits and returns how many.
+func retagMk(data []byte, base string, targetMk int, suffix string) int {
+	digits := lowerMkDigits(data, base, targetMk, suffix)
+	for _, pos := range digits {
+		data[pos] = byte('0' + targetMk)
+	}
+	return len(digits)
+}
+
+// lowerMkDigits returns the position of the Mk digit in every "<base><mk><suffix>"
+// whose Mk is below targetMk. With "_C_" as suffix only object names match, as in
+// "Build_ConveyorBeltMk3_C_123", and not class or recipe names.
+func lowerMkDigits(data []byte, base string, targetMk int, suffix string) []int {
+	var digits []int
+	for _, start := range indexAll(data, []byte(base)) {
+		pos := start + len(base)
+		if pos >= len(data) || data[pos] < '1' || int(data[pos]-'0') >= targetMk {
+			continue
+		}
+		rest := data[pos+1:]
+		if len(rest) > 0 && rest[0] >= '0' && rest[0] <= '9' {
+			continue // a two-digit Mk from a mod
+		}
+		if bytes.HasPrefix(rest, []byte(suffix)) {
+			digits = append(digits, pos)
+		}
+	}
+	return digits
 }
 
 // resolvePathCollisions detects and fixes path name collisions that would
@@ -624,23 +708,17 @@ func resolvePathCollisions(sd *SaveData, opts UpgradeBeltsOptions, result *BeltU
 			if newID == "" {
 				continue
 			}
-			// Patch the ID digits in the body at all occurrences of this belt's
-			// path name. We must include the Mk digit in the search pattern to
-			// avoid patching the OTHER belt in the collision pair (which shares
-			// the same ID but has a different Mk digit).
-			// Pattern: "Mk<digit>_C_<oldID>" -> "Mk<digit>_C_<newID>"
-			mkChar := strconv.Itoa(rep.mk)
-			oldPattern := "Mk" + mkChar + "_C_" + rep.id
-			newPattern := "Mk" + mkChar + "_C_" + newID
-			oldBytes := []byte(oldPattern)
-			newBytes := []byte(newPattern)
-			if len(oldBytes) != len(newBytes) {
-				continue
-			}
-
-			// Patch all occurrences in the body
-			for _, i := range indexAll(body, oldBytes) {
-				copy(body[i:i+len(newBytes)], newBytes)
+			// Patch the ID in every occurrence of this belt's path name. The whole
+			// name has to match: the other belt of the pair has the same ID with a
+			// different Mk, and an unrelated Build_AssemblerMk1_C can share it too.
+			name := []byte(rep.base + strconv.Itoa(rep.mk) + "_C_")
+			for _, i := range indexAll(body, append(name, rep.id...)) {
+				idStart := i + len(name)
+				idEnd := idStart + rep.idLen
+				if idEnd < len(body) && body[idEnd] >= '0' && body[idEnd] <= '9' {
+					continue // a longer ID that only starts the same
+				}
+				copy(body[idStart:idEnd], newID)
 				result.Patches++
 			}
 			// Update used IDs map

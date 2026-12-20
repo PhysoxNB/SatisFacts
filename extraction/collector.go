@@ -56,11 +56,17 @@ type ExtractedData struct {
 	InventoryStacks map[string][]InventoryStack
 
 	// Total slots per inventory (including empty), for fill-percentage calculation
-	InventoryTotalSlots map[string]int
+	InventoryTotalSlots    map[string]int
+	inventoryFluidCapacity map[string]int // liters, only for inventories holding a fluid
 
 	BuildingFacts map[string]*BuildingFacts // keyed by instance name
 
 	powerInfoToBuilding map[string]string // PowerInfo instance -> parent building instance
+
+	// What each locomotive was drawing when the game saved.
+	locomotivePower map[string]*locomotivePower
+	// Power switches that are flipped on. Needed to join up circuits later.
+	closedPowerSwitches map[string]bool
 
 	ResourceNodeFacts map[string]*ResourceNodeFacts
 
@@ -150,30 +156,33 @@ type ExtractedData struct {
 // NewExtractedData returns an ExtractedData with all its maps ready to go.
 func NewExtractedData(extractStructures bool) *ExtractedData {
 	e := &ExtractedData{
-		Buildings:             make(map[string]int),
-		BuildingInstances:     make(map[string]string),
-		Blueprints:            make(map[string]int),
-		Belts:                 make(map[string]*BeltTypeStats),
-		Lifts:                 make(map[string]*BeltTypeStats),
-		Pipes:                 make(map[string]*PipeTypeStats),
-		BeltHeads:             make(map[string]int),
-		PipePumps:             make(map[string]int),
-		ItemsInTransit:        make(map[string]int),
-		RailComponents:        make(map[string]int),
-		ElevatorComponents:    make(map[string][]string),
-		Others:                make(map[string]int),
-		PowerPoleTypes:        make(map[string]int),
-		RetainedObjectMap:     make(map[string]*parser.SaveObject),
-		ObjectPositions:       make(map[string][3]float32),
-		InventoryStacks:       make(map[string][]InventoryStack),
-		InventoryTotalSlots:   make(map[string]int),
-		BuildingFacts:         make(map[string]*BuildingFacts),
-		powerInfoToBuilding:   make(map[string]string),
-		ResourceNodeFacts:     make(map[string]*ResourceNodeFacts),
-		InventoryPotentialMap: make(map[string]float32),
-		DefaultClockSpeeds:    make(map[string]string),
-		BuildingConnections:   make(map[string]BuildingConnection),
-		CollectibleLocations:  make(map[string][3]float32),
+		Buildings:              make(map[string]int),
+		BuildingInstances:      make(map[string]string),
+		Blueprints:             make(map[string]int),
+		Belts:                  make(map[string]*BeltTypeStats),
+		Lifts:                  make(map[string]*BeltTypeStats),
+		Pipes:                  make(map[string]*PipeTypeStats),
+		BeltHeads:              make(map[string]int),
+		PipePumps:              make(map[string]int),
+		ItemsInTransit:         make(map[string]int),
+		RailComponents:         make(map[string]int),
+		ElevatorComponents:     make(map[string][]string),
+		Others:                 make(map[string]int),
+		PowerPoleTypes:         make(map[string]int),
+		RetainedObjectMap:      make(map[string]*parser.SaveObject),
+		ObjectPositions:        make(map[string][3]float32),
+		InventoryStacks:        make(map[string][]InventoryStack),
+		InventoryTotalSlots:    make(map[string]int),
+		inventoryFluidCapacity: make(map[string]int),
+		BuildingFacts:          make(map[string]*BuildingFacts),
+		powerInfoToBuilding:    make(map[string]string),
+		locomotivePower:        make(map[string]*locomotivePower),
+		closedPowerSwitches:    make(map[string]bool),
+		ResourceNodeFacts:      make(map[string]*ResourceNodeFacts),
+		InventoryPotentialMap:  make(map[string]float32),
+		DefaultClockSpeeds:     make(map[string]string),
+		BuildingConnections:    make(map[string]BuildingConnection),
+		CollectibleLocations:   make(map[string][3]float32),
 		CollectiblesFound: CollectiblesFoundData{
 			PowerSlugsBlue:    make(map[string]bool),
 			PowerSlugsYellow:  make(map[string]bool),
@@ -232,7 +241,6 @@ func NewExtractedData(extractStructures bool) *ExtractedData {
 
 var beltMkRegex = regexp.MustCompile(`Build_ConveyorBelt(Mk\d+)_C`)
 var liftMkRegex = regexp.MustCompile(`Build_ConveyorLift(Mk\d+)_C`)
-var pipePumpRegex = regexp.MustCompile(`Build_PipePump(Mk\d+)?_C`)
 
 // shouldRetainForPostExtraction decides whether to keep an object for the second pass.
 func shouldRetainForPostExtraction(typePath string, hasProperties bool) bool {

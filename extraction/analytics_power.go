@@ -186,13 +186,12 @@ func calculatePowerAnalytics(input AnalyticsInput) map[string]interface{} {
 		"max_augmented_capacity_mw": maxAugmentedCapacity,
 	}
 
-	// Locomotives pull off the rail network but have no power info component
-	// on them at all, so the save simply never records what they're drawing.
-	// We count the 25 MW they always need, even parked, and surface the rest
-	// as a known unknown in the UI. Real draw climbs to 110 MW accelerating.
+	// Locomotives aren't in the consumer list, their draw is summed up in
+	// ResolvePowerCircuits. It's the value from the moment of saving, anywhere
+	// from 25 MW parked to 110 MW accelerating.
 	locomotiveCount := input.Trains.Locomotives
 	locomotiveBaseMW := getConsumerBasePower("locomotive")
-	locomotiveMW := float64(locomotiveCount) * locomotiveBaseMW
+	locomotiveMW := input.Trains.LocomotivePowerMW
 	locomotiveMaxMW := float64(locomotiveCount) * locomotiveMaxDrawMW
 
 	buildingConsumption := input.PowerConsumption.TotalActualMW
@@ -213,6 +212,7 @@ func calculatePowerAnalytics(input AnalyticsInput) map[string]interface{} {
 		"max_draw_mw":  locomotiveMaxDrawMW,
 		"counted_mw":   locomotiveMW,
 		"upper_est_mw": locomotiveMaxMW,
+		"unpowered":    input.Trains.UnpoweredLocomotives,
 	}
 
 	// Power balance (includes APA contribution)

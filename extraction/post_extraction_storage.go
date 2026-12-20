@@ -71,9 +71,9 @@ func resolveStorageInventories(inventoryStacks map[string][]InventoryStack, buil
 		// Collect per-container details for relevant storage types only
 		isRelevantStorage := strings.Contains(parentTypeLower, "storagecontainer") ||
 			strings.Contains(parentTypeLower, "industrialstorage") ||
-			strings.Contains(parentTypeLower, "personalstorage") ||
-			strings.Contains(parentTypeLower, "medicalstorage") ||
-			strings.Contains(parentTypeLower, "hazardstorage") ||
+			strings.Contains(parentTypeLower, "storageplayer") ||
+			strings.Contains(parentTypeLower, "storagemedkit") ||
+			strings.Contains(parentTypeLower, "storagehazard") ||
 			strings.Contains(parentTypeLower, "storageintegrated") ||
 			strings.Contains(parentTypeLower, "storageblueprint")
 

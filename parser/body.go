@@ -51,6 +51,9 @@ type Level struct {
 	// These are ObjectReferences to actors that were picked up by the
 	// player (power slugs, somersloops, mercer spheres, crash sites).
 	Collectables1 []ObjectRef
+	// DestroyedActors is the second list, from the level's footer. It's
+	// sometimes longer than Collectables1, so both are needed.
+	DestroyedActors []ObjectRef
 }
 
 // BodyParser walks the decompressed save body.
@@ -358,10 +361,12 @@ func (b *BodyParser) readLevelFooter(level *Level, isPersistent bool) error {
 					continue
 				}
 				for j := int32(0); j < arrayCount; j++ {
-					if _, err := b.readObjectRef(); err != nil {
+					ref, err := b.readObjectRef()
+					if err != nil {
 						log.Printf("Warning: destroyed actors map truncated at entry %d/%d (continuing)", i, mapCount)
 						return nil
 					}
+					level.DestroyedActors = append(level.DestroyedActors, ref)
 				}
 			}
 		}
@@ -373,9 +378,11 @@ func (b *BodyParser) readLevelFooter(level *Level, isPersistent bool) error {
 		}
 		if collectablesCount >= 0 && collectablesCount <= 1000000 {
 			for i := int32(0); i < collectablesCount; i++ {
-				if _, err := b.readObjectRef(); err != nil {
+				ref, err := b.readObjectRef()
+				if err != nil {
 					return err
 				}
+				level.DestroyedActors = append(level.DestroyedActors, ref)
 			}
 		}
 

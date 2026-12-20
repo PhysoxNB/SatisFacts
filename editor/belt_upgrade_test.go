@@ -9,7 +9,7 @@ import "testing"
 // byte-for-byte into class name strings instead of being rejected.
 func TestUpgradeBeltsRejectsOutOfRangeTargetMk(t *testing.T) {
 	for _, mk := range []int{-1, 0, 7, 10, 99} {
-		sd := &SaveData{}
+		sd := buildTestSave()
 		_, err := UpgradeBelts(sd, UpgradeBeltsOptions{UpgradeBelts: true, TargetMk: mk})
 		if err == nil {
 			t.Errorf("TargetMk=%d: expected an error, got nil", mk)
@@ -17,10 +17,9 @@ func TestUpgradeBeltsRejectsOutOfRangeTargetMk(t *testing.T) {
 	}
 
 	// In-range values (belts/lifts go up to Mk6) must not be rejected by
-	// this check specifically - use a zero-value SaveData so any other
-	// error we hit here is unrelated to the range validation.
+	// this check specifically. An empty save is enough for that.
 	for _, mk := range []int{1, 6} {
-		sd := &SaveData{}
+		sd := buildTestSave()
 		_, err := UpgradeBelts(sd, UpgradeBeltsOptions{UpgradeBelts: true, TargetMk: mk})
 		if err != nil {
 			t.Errorf("TargetMk=%d: unexpected error: %v", mk, err)
@@ -30,7 +29,7 @@ func TestUpgradeBeltsRejectsOutOfRangeTargetMk(t *testing.T) {
 	// TargetMk is irrelevant when neither belts nor lifts are being
 	// upgraded (e.g. pipes-only), so an out-of-range value must not be
 	// rejected in that case.
-	sd := &SaveData{}
+	sd := buildTestSave()
 	if _, err := UpgradeBelts(sd, UpgradeBeltsOptions{TargetMk: 999}); err != nil {
 		t.Errorf("TargetMk should be ignored when UpgradeBelts/UpgradeLifts are both false, got: %v", err)
 	}

@@ -90,6 +90,7 @@ type NuclearPlant struct {
 	Supplemental int
 	FuelType     string
 	ClockSpeed   float32
+	Producing    bool
 	Location     *[3]float32
 }
 

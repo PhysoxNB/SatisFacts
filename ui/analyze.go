@@ -189,7 +189,7 @@ func (a *App) AnalyzeSave(savePath string, outputDir string, includeMap bool) (r
 	phase.next()
 	phase.emit("streaming", 0, 0)
 
-	_, err = bodyParser.StreamLevels(body.SublevelCount, func(sr *parser.StreamingReader, dataBlobLength int64, level *parser.Level) error {
+	levels, err := bodyParser.StreamLevels(body.SublevelCount, func(sr *parser.StreamingReader, dataBlobLength int64, level *parser.Level) error {
 		extData.ProcessCollectables1(level.Collectables1)
 
 		if level.ObjectHeaderCount == 0 || dataBlobLength == 0 {
@@ -242,6 +242,7 @@ func (a *App) AnalyzeSave(savePath string, outputDir string, includeMap bool) (r
 	if err != nil {
 		return nil, fmt.Errorf("streaming levels: %w", err)
 	}
+	extData.ProcessDestroyedActors(levels)
 
 	// Build map data before cleanup (needs BuildingFacts, MapEntries, CollectibleLocations, rawTrackSegments)
 	var mapData *extraction.MapData

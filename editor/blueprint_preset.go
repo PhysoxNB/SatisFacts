@@ -221,35 +221,19 @@ func mergePresetIntoTarget(presetPropValue []byte, useCompleteTag bool, presetCa
 
 	// Get target property value for rebuilding
 	tgtPropValue := targetSD.Decompressed[tgtInfo.BinaryDataStart+tgtInfo.PropValueStart : tgtInfo.BinaryDataStart+tgtInfo.PropValueEnd]
-	tgtR := parser.NewBinaryReader(tgtPropValue)
-	tgtR.ReadInt32() // count
-	tgtArrayHeaderEnd := tgtR.Position()
 
-	// Build merged array: target array header (with updated count) + target elements + preset elements (filtered)
-	var merged []byte
-	merged = append(merged, tgtPropValue[:tgtArrayHeaderEnd]...)
-
-	addCount := int32(0)
-	for _, pc := range presetCats {
-		if !tgtNames[strings.ToLower(pc.CategoryName)] {
-			addCount++
-		}
-	}
-
-	newCount := int32(len(tgtElements)) + addCount
-	binary.LittleEndian.PutUint32(merged[0:4], uint32(newCount))
-
+	// All target elements, then the preset elements the target doesn't have yet
+	elements := make([][]byte, 0, len(tgtElements)+len(presetElements))
 	for _, elem := range tgtElements {
-		merged = append(merged, tgtPropValue[elem.StartByte:elem.EndByte]...)
+		elements = append(elements, tgtPropValue[elem.StartByte:elem.EndByte])
 	}
-
 	for i, elem := range presetElements {
 		if !tgtNames[strings.ToLower(presetCats[i].CategoryName)] {
-			merged = append(merged, presetPropValue[elem.StartByte:elem.EndByte]...)
+			elements = append(elements, presetPropValue[elem.StartByte:elem.EndByte])
 		}
 	}
 
-	return merged, int(newCount), nil
+	return rebuildStructArray(tgtPropValue, elements, tgtInfo.UseCompleteTag), len(elements), nil
 }
 
 // parsePresetArrayStructElements parses the preset's array property value to find

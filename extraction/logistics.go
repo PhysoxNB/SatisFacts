@@ -103,14 +103,18 @@ func (e *ExtractedData) resolveTrains(graph *trackGraph) {
 	// Returns a map of firstVehicleRef -> [locomotives, wagons].
 	vehicleCounts := e.resolveTrainVehicles()
 
-	// Map station identifier pathNames to their world positions so we can
-	// snap them to nearby track nodes later
-	stationPosByID := make(map[string][3]float64)
+	// Map station identifier pathNames to where the station sits on the rail
+	// network, for the route distances later
+	stopByID := make(map[string]trackStop)
 	for _, sid := range e.rawTrainStationIDs {
 		stationRef := refPathName(sid, "mStation")
 		if station, ok := e.rawTrainStations[stationRef]; ok {
 			if pos, ok := extractPos(station); ok {
-				stationPosByID[sid.Header.Reference.PathName] = pos
+				stopByID[sid.Header.Reference.PathName] = trackStop{
+					pos:   pos,
+					track: refPathName(station, "mRailroadTrack"),
+					found: true,
+				}
 			}
 		}
 	}
@@ -143,9 +147,8 @@ func (e *ExtractedData) resolveTrains(graph *trackGraph) {
 					if invRef == "" {
 						continue
 					}
-					if stacks, ok := e.InventoryStacks[invRef]; ok {
-						totalSlots := e.InventoryTotalSlots[invRef]
-						totalFill += computeInventoryFill(stacks, totalSlots)
+					if fill, ok := e.inventoryFill(invRef); ok {
+						totalFill += fill
 						counted++
 					}
 				}
@@ -161,7 +164,7 @@ func (e *ExtractedData) resolveTrains(graph *trackGraph) {
 		}
 
 		// Pull stops and current position from the timetable
-		var stopPositions [][3]float64
+		var routeStops []trackStop
 		ttRef := refPathName(train, "TimeTable")
 		if tt, ok := e.rawTimetables[ttRef]; ok {
 			if stop, ok := GetPropInt32(tt, "mCurrentStop"); ok {
@@ -188,12 +191,8 @@ func (e *ExtractedData) resolveTrains(graph *trackGraph) {
 					} else {
 						info.Route = append(info.Route, "?")
 					}
-					// Grab the station position while we're here - we'll need it for distance calc
-					if pos, ok := stationPosByID[stationIDPath]; ok {
-						stopPositions = append(stopPositions, pos)
-					} else {
-						stopPositions = append(stopPositions, [3]float64{})
-					}
+					// Needed for the distance below. Stays empty if the station is gone.
+					routeStops = append(routeStops, stopByID[stationIDPath])
 				}
 			}
 		}
@@ -201,7 +200,7 @@ func (e *ExtractedData) resolveTrains(graph *trackGraph) {
 		// Run Dijkstra between consecutive stations to get the total route distance.
 		// Build a per-train directed graph: signals already directed some segments,
 		// the locomotive heading directs any remaining bidirectional (unsignaled) ones.
-		if graph != nil && len(stopPositions) >= 2 {
+		if graph != nil && len(routeStops) >= 2 {
 			trainGraph := graph
 
 			// Find the first locomotive to determine travel direction.
@@ -225,40 +224,15 @@ func (e *ExtractedData) resolveTrains(graph *trackGraph) {
 			}
 
 			var totalDist float64
-			for j := 0; j < len(stopPositions)-1; j++ {
-				if stopPositions[j] == [3]float64{} || stopPositions[j+1] == [3]float64{} {
-					continue
+			for j, from := range routeStops {
+				// The last stop leads back to the first one.
+				to := routeStops[(j+1)%len(routeStops)]
+				legDist := trainGraph.stopDistance(from, to)
+				if legDist == 0 && trainGraph != graph {
+					// Fallback to signal-directed graph
+					legDist = graph.stopDistance(from, to)
 				}
-				srcNode := trainGraph.findNearestNode(stopPositions[j])
-				dstNode := trainGraph.findNearestNode(stopPositions[j+1])
-				if srcNode >= 0 && dstNode >= 0 {
-					legDist := trainGraph.dijkstra(srcNode, dstNode)
-					if legDist == 0 && trainGraph != graph {
-						// Fallback to signal-directed graph
-						srcNode2 := graph.findNearestNode(stopPositions[j])
-						dstNode2 := graph.findNearestNode(stopPositions[j+1])
-						legDist = graph.dijkstra(srcNode2, dstNode2)
-					}
-					totalDist += legDist
-				}
-			}
-			// If the route loops back to the start, count that leg too
-			if len(stopPositions) >= 2 &&
-				stopPositions[0] != [3]float64{} &&
-				stopPositions[len(stopPositions)-1] != [3]float64{} {
-				srcNode := trainGraph.findNearestNode(stopPositions[len(stopPositions)-1])
-				dstNode := trainGraph.findNearestNode(stopPositions[0])
-				if srcNode >= 0 && dstNode >= 0 {
-					legDist := trainGraph.dijkstra(srcNode, dstNode)
-					if legDist == 0 && trainGraph != graph {
-						srcNode2 := graph.findNearestNode(stopPositions[len(stopPositions)-1])
-						dstNode2 := graph.findNearestNode(stopPositions[0])
-						legDist = graph.dijkstra(srcNode2, dstNode2)
-					}
-					if legDist > 0 {
-						totalDist += legDist
-					}
-				}
+				totalDist += legDist
 			}
 			if totalDist > 0 {
 				info.TotalDistance = totalDist / 1000 // convert m to km
@@ -387,9 +361,7 @@ func (e *ExtractedData) resolveTrainStations() {
 		// Compute fill for this platform's inventory
 		invRef := refPathName(platform, "mInventory")
 		if invRef != "" {
-			if stacks, ok := e.InventoryStacks[invRef]; ok {
-				totalSlots := e.InventoryTotalSlots[invRef]
-				fill := computeInventoryFill(stacks, totalSlots)
+			if fill, ok := e.inventoryFill(invRef); ok {
 				// Accumulate fill across only the platforms with inventory
 				// data for this station, and recompute the average. Using a
 				// dedicated sum/count (rather than reconstructing it from
@@ -469,9 +441,10 @@ func (e *ExtractedData) resolveVehicles() {
 			info := VehicleInfo{
 				Name: textPropValue(id, "mVehicleName"),
 				Type: vehicleClass,
-				Fuel: vehicleFuelMap[vehicleRef],
 			}
-			if info.Fuel == "" && !strings.Contains(strings.ToLower(vehicleClass), "golfcart") {
+			fuel, known := e.vehicleFuel(vehicleRef, vehicleFuelMap)
+			info.Fuel = fuel
+			if known && fuel == "" && !strings.Contains(strings.ToLower(vehicleClass), "golfcart") {
 				info.Warnings = append(info.Warnings, "No fuel")
 			}
 
@@ -496,9 +469,10 @@ func (e *ExtractedData) resolveVehicles() {
 
 			info := VehicleInfo{
 				Type: vehicleClass,
-				Fuel: vehicleFuelMap[vehicleRef],
 			}
-			if info.Fuel == "" && !strings.Contains(strings.ToLower(vehicleClass), "golfcart") {
+			fuel, known := e.vehicleFuel(vehicleRef, vehicleFuelMap)
+			info.Fuel = fuel
+			if known && fuel == "" && !strings.Contains(strings.ToLower(vehicleClass), "golfcart") {
 				info.Warnings = append(info.Warnings, "No fuel")
 			}
 
@@ -514,6 +488,23 @@ func (e *ExtractedData) resolveVehicles() {
 			e.Logistics.Vehicles = append(e.Logistics.Vehicles, info)
 		}
 	}
+}
+
+// vehicleFuel returns what a vehicle runs on, or "" if it's empty. Older saves
+// store the fuel type in FGWheeledVehicleInfo, newer ones only have the tank's
+// inventory. known is false if the save has neither.
+func (e *ExtractedData) vehicleFuel(vehicleRef string, fuelByVehicle map[string]string) (fuel string, known bool) {
+	fuel, known = fuelByVehicle[vehicleRef]
+	if fuel != "" {
+		return fuel, true
+	}
+	tank, ok := e.InventoryStacks[vehicleRef+".FuelInventory"]
+	for _, stack := range tank {
+		if stack.numItems > 0 {
+			return stack.rawClass, true
+		}
+	}
+	return "", known || ok
 }
 
 // resolveVehicleStations builds the truck station list from
@@ -720,7 +711,7 @@ func (e *ExtractedData) droneStationDisplayNames() map[string]string {
 	for _, siKey := range sortedKeys(e.rawDroneStationInfos) {
 		si := e.rawDroneStationInfos[siKey]
 		counter++
-		name := "Drone Station " + string(rune('A'+counter-1))
+		name := "Drone Station " + stationLetters(counter)
 		if tag, ok := GetPropString(si, "mBuildingTag"); ok && tag != "" {
 			name = tag
 		}
@@ -728,6 +719,15 @@ func (e *ExtractedData) droneStationDisplayNames() map[string]string {
 	}
 	e.droneStationNames = names
 	return names
+}
+
+// stationLetters counts 1, 2, 3... as A, B, C... and goes on with AA after Z.
+func stationLetters(n int) string {
+	letters := ""
+	for ; n > 0; n = (n - 1) / 26 {
+		letters = string(rune('A'+(n-1)%26)) + letters
+	}
+	return letters
 }
 
 // cleanEnum strips the UE enum prefix, e.g. "EDroneDockingState::DS_DOCKED" -> "DS_DOCKED".

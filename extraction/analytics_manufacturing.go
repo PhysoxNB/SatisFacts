@@ -7,13 +7,23 @@ import (
 	"strings"
 )
 
+var manufacturingTypes = []string{"smelter", "constructor", "assembler", "manufacturer", "foundry",
+	"refinery", "blender", "packager", "hadron", "quantum", "converter"}
+
+// isManufacturer matches the buildings that need a recipe.
+func isManufacturer(typeLower string) bool {
+	for _, mtype := range manufacturingTypes {
+		if strings.Contains(typeLower, mtype) {
+			return true
+		}
+	}
+	return false
+}
+
 func calculateManufacturingAnalytics(input AnalyticsInput) map[string]interface{} {
 	if input.BuildingTypes == nil || input.ClockSpeeds == nil {
 		return nil
 	}
-
-	manufacturingTypes := []string{"smelter", "constructor", "assembler", "manufacturer", "foundry",
-		"refinery", "blender", "packager", "hadron", "quantum", "converter"}
 
 	activeProduction := map[string]interface{}{}
 	var waitingBuildings, blockedBuildings, pausedBuildings, idleBuildings []interface{}
@@ -28,14 +38,7 @@ func calculateManufacturingAnalytics(input AnalyticsInput) map[string]interface{
 	for _, inst := range sortedKeys(input.BuildingTypes) {
 		typePath := input.BuildingTypes[inst]
 		typeLower := strings.ToLower(typePath)
-		isManufacturing := false
-		for _, mtype := range manufacturingTypes {
-			if strings.Contains(typeLower, mtype) {
-				isManufacturing = true
-				break
-			}
-		}
-		if !isManufacturing {
+		if !isManufacturer(typeLower) {
 			continue
 		}
 
@@ -116,14 +119,7 @@ func calculateManufacturingAnalytics(input AnalyticsInput) map[string]interface{
 			entry := activeProduction[recipePath].(map[string]interface{})
 			sloopMult := 1.0
 			if sloopCount, ok := input.ProductionBoosts[inst]; ok && sloopCount > 0 {
-				maxSlots := 1
-				for key, slots := range somersloopMaxSlots {
-					if strings.Contains(typeLower, key) {
-						maxSlots = slots
-						break
-					}
-				}
-				sloopMult = 1.0 + float64(sloopCount)/float64(maxSlots)
+				sloopMult = sloopMultiplier(typeLower, sloopCount)
 			}
 			bldg := map[string]interface{}{
 				"instance":     inst,

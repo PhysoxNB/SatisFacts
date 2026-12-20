@@ -62,75 +62,58 @@ func GetRecipeIngredients(recipePath string) []RecipeProduct {
 	return recipe.Ingredients
 }
 
-// Stack size -> the items that stack to that size.
-var itemStackSizeMap = map[int][]string{
-	1: {
-		"Blade Runners", "Boom Box", "Chainsaw", "Gas Mask", "Hazmat Suit",
-		"Hover Pack", "HUB Parts", "Jetpack", "Nobelisk Detonator", "Object Scanner",
-		"Parachute", "Rebar Gun", "Rifle", "Xeno-Basher", "Xeno-Zapper", "Zipline",
-	},
-	50: {
-		"Adaptive Control Unit", "Alien Carapace", "Alien DNA Capsule", "Alien Organs",
-		"Alien Remains", "Assembly Director System", "Automated Wiring", "Bacon Agaric",
-		"Computer", "Fused Modular Frame", "Heavy Modular Frame", "Magnetic Field Generator",
-		"Medicinal Inhaler", "Mercer Sphere", "Miner", "Modular Engine", "Modular Frame",
-		"Motor", "Nuclear Pasta", "Paleberry", "Plutonium Fuel Rod", "Power Slug",
-		"Pressure Conversion Cube", "Quantum Computer", "Radio Control Unit", "Smart Plating",
-		"Somersloop", "Supercomputer", "Thermal Propulsion Rocket", "Turbo Motor",
-		"Uranium Fuel Rod", "Versatile Framework",
-	},
-	100: {
-		"Alien Protein", "Aluminum Ingot", "Bauxite", "Beacon", "Beryl Nut",
-		"Caterium Ingot", "Caterium Ore", "Coal", "Compacted Coal", "Cooling System",
-		"Copper Ingot", "Copper Ore", "Crystal Oscillator", "Electromagnetic Control Rod",
-		"Empty Canister", "Empty Fluid Tank", "Encased Industrial Beam", "Fabric",
-		"Hard Drive", "Heat Sink", "High-Speed Connector", "Iron Ingot", "Iron Ore",
-		"Limestone", "Packaged Alumina Solution", "Packaged Fuel", "Packaged Heavy Oil Residue",
-		"Packaged Liquid Biofuel", "Packaged Nitric Acid", "Packaged Nitrogen Gas",
-		"Packaged Oil", "Packaged Sulfuric Acid", "Packaged Turbofuel", "Packaged Water",
-		"Plutonium Pellet", "Power Shard", "Raw Quartz", "Reinforced Iron Plate",
-		"Rotor", "SAM", "Smokeless Powder", "Stator", "Steel Ingot", "Sulfur",
-		"Superposition Oscillator", "Uranium",
-	},
-	200: {
-		"Alclad Aluminum Sheet", "Aluminum Casing", "Battery", "Biomass", "Black Powder",
-		"Cable", "Circuit Board", "Color Cartridge", "Copper Sheet", "Encased Plutonium Cell",
-		"Encased Uranium Cell", "Iron Plate", "Iron Rod", "Mycelia", "Petroleum Coke",
-		"Plastic", "Polymer Resin", "Quartz Crystal", "Rubber", "Silica", "Solid Biofuel",
-		"Steel Beam", "Steel Pipe", "Time Crystal", "Uranium Pellet", "Vines", "Wood",
-	},
-	500: {
-		"Aluminum Scrap", "Concrete", "Copper Powder", "FICSIT Coupon", "Flower Petals",
-		"Leaves", "Non-fissile Uranium", "Plutonium Waste", "Quickwire", "Screw",
-		"Uranium Waste", "Wire",
-	},
-}
-
-// A few internal names that don't match their display name.
-var itemAliases = map[string]string{
-	"Cement": "Concrete",
-}
-
-// fluidNames is the list of fluid/gas item name substrings for stack size detection.
-var fluidNames = []string{
-	"Water", "Crude Oil", "Heavy Oil Residue", "Fuel", "Turbofuel",
-	"Liquid Biofuel", "Nitrogen Gas", "Sulfuric Acid", "Nitric Acid",
-	"Alumina Solution", "Oil", "Liquid", "Gas", "Nitric",
-	"Crude", "Biofuel", "Residue",
-}
-
-// GetStackSize returns the stack size for an item by display name.
-func GetStackSize(itemName string) int {
-	displayName := itemName
-	if alias, ok := itemAliases[itemName]; ok {
-		displayName = alias
+// itemClass pulls the class name off an item path, e.g.
+// "/Game/.../Desc_IronPlate.Desc_IronPlate_C" -> "Desc_IronPlate_C".
+func itemClass(itemPath string) string {
+	if idx := strings.LastIndex(itemPath, "/"); idx >= 0 {
+		itemPath = itemPath[idx+1:]
 	}
-	spacedName := camelToSpaced(displayName)
-	for stackSize, items := range itemStackSizeMap {
-		for _, item := range items {
-			if item == displayName || item == spacedName {
-				return stackSize
+	if idx := strings.Index(itemPath, "."); idx >= 0 {
+		itemPath = itemPath[idx+1:]
+	}
+	return itemPath
+}
+
+// recipeItem is an item path written the way recipes.json does, e.g. "IronPlate".
+func recipeItem(itemPath string) string {
+	return strings.TrimPrefix(strings.TrimSuffix(itemClass(itemPath), "_C"), "Desc_")
+}
+
+// Names that usually mean fluid or gas. Only used for modded items, everything
+// from the base game is in item_stacks.json.
+var fluidNames = []string{"water", "fuel", "oil", "liquid", "gas", "acid", "solution", "residue"}
+
+// isFluidItem reports whether an item is a fluid or gas.
+func isFluidItem(itemPath string) bool {
+	class := itemClass(itemPath)
+	if itemStacksLoaded != nil {
+		if _, ok := itemStacksLoaded.StackSizes[class]; ok {
+			return false
+		}
+		for _, fluid := range itemStacksLoaded.Fluids {
+			if fluid == class {
+				return true
 			}
+		}
+	}
+	lower := strings.ToLower(class)
+	if strings.Contains(lower, "packaged") {
+		return false
+	}
+	for _, name := range fluidNames {
+		if strings.Contains(lower, name) {
+			return true
+		}
+	}
+	return false
+}
+
+// GetStackSize returns how many of an item fit in one slot. Unknown items get
+// 100, the most common size.
+func GetStackSize(itemPath string) int {
+	if itemStacksLoaded != nil {
+		if size, ok := itemStacksLoaded.StackSizes[itemClass(itemPath)]; ok {
+			return size
 		}
 	}
 	return 100
@@ -138,24 +121,40 @@ func GetStackSize(itemName string) int {
 
 // GetBuildingOutputStackSize is the max a building output slot holds. Fluids and
 // gases cap at 50m³ per slot; solids just use the normal stack size.
-func GetBuildingOutputStackSize(itemName string) int {
-	itemLower := strings.ToLower(itemName)
-	for _, fluid := range fluidNames {
-		if strings.Contains(itemLower, strings.ToLower(fluid)) {
-			return 50
-		}
+func GetBuildingOutputStackSize(itemPath string) int {
+	if isFluidItem(itemPath) {
+		return 50
 	}
-	return GetStackSize(itemName)
+	return GetStackSize(itemPath)
 }
 
-// camelToSpaced converts CamelCase to space-separated words.
-func camelToSpaced(s string) string {
-	var result strings.Builder
-	for i, r := range s {
-		if i > 0 && r >= 'A' && r <= 'Z' {
-			result.WriteRune(' ')
+// hasRecipeInputs reports whether there's enough of every ingredient for one
+// more cycle.
+func hasRecipeInputs(ingredients []RecipeProduct, stacks []InventoryStack) bool {
+	for _, ing := range ingredients {
+		have := 0.0
+		for _, stack := range stacks {
+			if recipeItem(stack.rawClass) == ing.Item {
+				have += stack.Count
+			}
 		}
-		result.WriteRune(r)
+		if have < ing.Amount {
+			return false
+		}
 	}
-	return result.String()
+	return true
+}
+
+// isOutputFull reports whether the next cycle wouldn't fit anymore. Somersloops
+// add items to a cycle. The clock speed doesn't, it only makes cycles shorter.
+func isOutputFull(products []RecipeProduct, stacks []InventoryStack, sloopMult float64) bool {
+	for _, stack := range stacks {
+		for _, p := range products {
+			if recipeItem(stack.rawClass) == p.Item &&
+				stack.Count+p.Amount*sloopMult > float64(GetBuildingOutputStackSize(stack.rawClass)) {
+				return true
+			}
+		}
+	}
+	return false
 }

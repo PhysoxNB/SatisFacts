@@ -247,7 +247,7 @@ func computeClockSpeedExcluded(typeLower string) bool {
 		"lamp", "sign", "beacon", "train", "vehicle", "drone", "hub", "elevator",
 		"powerpole", "powertower", "powerswitch", "powerline",
 		"workbench", "workshop", "mam",
-		"beam", "lookout", "streetlight", "snow", "candycane", "snowman", "xmasstree",
+		"beam", "lookout", "streetlight", "ceilinglight", "floodlight", "snow", "candycane", "snowman", "xmasstree",
 		"tank", "powerstorage", "blueprintdesigner", "depot", "centralstorage",
 		"portal", "sink", "switch", "pole", "equip_", "truckstation",
 		// Generators handled separately during clock speed extraction.

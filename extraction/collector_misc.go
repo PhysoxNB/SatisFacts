@@ -6,6 +6,14 @@ import (
 	"satisfacts/parser"
 )
 
+// ProcessDestroyedActors adds the collected items from the level footers. Those
+// are only read after a level's objects, so call it once streaming is done.
+func (e *ExtractedData) ProcessDestroyedActors(levels []*parser.Level) {
+	for _, level := range levels {
+		e.ProcessCollectables1(level.DestroyedActors)
+	}
+}
+
 func (e *ExtractedData) ProcessCollectables1(refs []parser.ObjectRef) {
 	if collectiblePositionsLoaded == nil || len(refs) == 0 {
 		return

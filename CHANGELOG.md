@@ -17,6 +17,46 @@ How to use this file:
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-20
+
+### Added
+- Hypertube entrances, lights and truck stations now show up in the power consumers and count towards total consumption.
+
+### Changed
+- The "Current Output" column in Production by Resource is now called "Max with Belts/Pipes". It shows what the connected belts and pipes allow, not what was running when the save was made.
+- The belt upgrade only offers the tiers you have unlocked. Tick "Allow upgrading above unlocked tiers" to pick a higher one.
+
+### Fixed
+- Locomotives were counted at a flat 25 MW each. The report now uses the actual draw stored in the save.
+- Train stations and freight platforms were shown as unpowered when their power came through a power switch.
+- Buildings with only some of their somersloop slots filled were treated as having none, which gave wrong production and maximum power numbers.
+- Buildings with several somersloops could show up as blocked before their output was actually full.
+- Wrong maximum power for the Miner Mk.1 and the Resource Well Pressurizer. The Space Elevator is no longer listed as a power consumer.
+- Machines with a full output or too little material were often shown as idle. They now show up as blocked or starving.
+- Fluid amounts were 1000 times too high in 11 recipes, for example Liquid Biofuel, and two recipes were missing.
+- Fluid wagons and fluid freight platforms were shown as 100% full as soon as there was a little fluid in them.
+- The pipeline pump table in the Logistics tab and the vehicle count cards in the Transport tab never showed up.
+- The hypertube "Junctions & Entrances" card counted wall supports and left out the entrances.
+- Vehicles in newer saves were always marked as out of fuel.
+- The total slot count was slightly off. Storage boxes and blueprint storages now count too, and the boxes are listed in the Storage Breakdown.
+- Unnamed drone stations got odd names after the 26th one.
+- The belt upgrade also changed the unlocked recipes, the hotbars and the build statistics. Now it only changes the belts and lifts.
+- Upgraded pipes kept the Mk.1 recipe. They now have the Mk.2 recipe, like pipes built in the game.
+- The belt upgrade shows the tiers that are really unlocked, and pipes now respect "Allow upgrading above unlocked tiers" too.
+- Merging blueprint categories into an older save damaged its category list.
+- Multipliers were rounded to one decimal, so 0.25 could be saved as 0.3. The "UI max" value is shown again.
+- Stack sizes now come from the game's own data, which also corrects the fill level of some stations and wagons.
+- Trains running on two-way track with signals on both sides had no route distance, or one that was too short.
+- Route distances now start at the station's own track instead of the nearest piece.
+- Pipe and hypertube lengths were slightly too short for some curved pieces.
+- Generators that weren't producing when the save was made still counted as running, which gave too much capacity and surplus. Idle nuclear plants no longer add power and waste either.
+- Idle buildings were often shown as "Manually paused" even though nobody had paused them.
+- Water pumps, miners and oil pumps were shown as blocked while they were still running.
+- The 500 MW of an Alien Power Augmenter could be counted twice, and unfueled ones were shown as paused.
+- Some collected slugs, Somersloops and Mercer Spheres were still shown as remaining.
+- The Nuclear tab stayed empty when there was stored waste but no nuclear plant.
+- Some ore totals could differ in the last decimal between two reports of the same save.
+
 ## [2.1.0] - 2026-12-10
 
 ### Added
@@ -174,7 +214,9 @@ First public release.
 ### Changed
 - Peak memory reduced by ~60% on large saves via streaming extraction and compact fact retention.
 
-[Unreleased]: https://github.com/PhysoxNB/SatisFacts/compare/v2.0.0...HEAD
+[Unreleased]: https://github.com/PhysoxNB/SatisFacts/compare/v2.2.0...HEAD
+[2.2.0]: https://github.com/PhysoxNB/SatisFacts/compare/v2.1.0...v2.2.0
+[2.1.0]: https://github.com/PhysoxNB/SatisFacts/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/PhysoxNB/SatisFacts/compare/v1.3.0...v2.0.0
 [1.3.0]: https://github.com/PhysoxNB/SatisFacts/compare/v1.2.1...v1.3.0
 [1.2.1]: https://github.com/PhysoxNB/SatisFacts/compare/v1.2.0...v1.2.1

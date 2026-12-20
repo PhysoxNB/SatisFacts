@@ -26,9 +26,19 @@
       "outputs": 1
     },
     "StorageIntegrated": {
-      "slots": 48,
-      "inputs": 1,
-      "outputs": 1
+      "slots": 25,
+      "inputs": 0,
+      "outputs": 0
+    },
+    "StorageBox": {
+      "slots": 25,
+      "inputs": 0,
+      "outputs": 0
+    },
+    "StorageBlueprint": {
+      "slots": 40,
+      "inputs": 0,
+      "outputs": 0
     }
   },
   "dimensional_depot": {

@@ -1617,7 +1617,7 @@
       },
       {
         "item": "QuantumEnergy",
-        "amount": 12000
+        "amount": 12
       }
     ],
     "products": [
@@ -1697,7 +1697,7 @@
       },
       {
         "item": "QuantumEnergy",
-        "amount": 25000
+        "amount": 25
       }
     ],
     "products": [
@@ -1733,7 +1733,7 @@
       },
       {
         "item": "QuantumEnergy",
-        "amount": 25000
+        "amount": 25
       }
     ],
     "products": [
@@ -1769,7 +1769,7 @@
       },
       {
         "item": "QuantumEnergy",
-        "amount": 25000
+        "amount": 25
       }
     ],
     "products": [
@@ -2651,7 +2651,7 @@
     "products": [
       {
         "item": "LiquidBiofuel",
-        "amount": 4000
+        "amount": 4
       }
     ],
     "duration": 4,
@@ -2665,7 +2665,7 @@
     "ingredients": [
       {
         "item": "LiquidBiofuel",
-        "amount": 2000
+        "amount": 2
       },
       {
         "item": "FluidCanister",
@@ -2695,7 +2695,7 @@
     "products": [
       {
         "item": "LiquidBiofuel",
-        "amount": 2000
+        "amount": 2
       },
       {
         "item": "FluidCanister",
@@ -4014,7 +4014,7 @@
       },
       {
         "item": "QuantumEnergy",
-        "amount": 24000
+        "amount": 24
       }
     ],
     "products": [
@@ -4198,7 +4198,7 @@
       },
       {
         "item": "QuantumEnergy",
-        "amount": 20000
+        "amount": 20
       }
     ],
     "products": [
@@ -5266,7 +5266,7 @@
     "ingredients": [
       {
         "item": "DissolvedSilica",
-        "amount": 12000
+        "amount": 12
       },
       {
         "item": "Stone",
@@ -5312,7 +5312,7 @@
       },
       {
         "item": "DissolvedSilica",
-        "amount": 12000
+        "amount": 12
       }
     ],
     "duration": 12,
@@ -7124,6 +7124,45 @@
       }
     ],
     "duration": 24,
+    "producedIn": [
+      "Build_AssemblerMk1"
+    ]
+  },
+  "/Game/FactoryGame/Recipes/Converter/Recipe_QuantumEnergy.Recipe_QuantumEnergy_C": {
+    "name": "Excited Photonic Matter",
+    "className": "Recipe_QuantumEnergy_C",
+    "ingredients": [],
+    "products": [
+      {
+        "item": "QuantumEnergy",
+        "amount": 10
+      }
+    ],
+    "duration": 3,
+    "producedIn": [
+      "Build_Converter"
+    ]
+  },
+  "/Game/FactoryGame/Recipes/AlternateRecipes/New_Update4/Recipe_Alternate_AutomatedMiner.Recipe_Alternate_AutomatedMiner_C": {
+    "name": "Alternate: Automated Miner",
+    "className": "Recipe_Alternate_AutomatedMiner_C",
+    "ingredients": [
+      {
+        "item": "SteelPipe",
+        "amount": 4
+      },
+      {
+        "item": "IronPlate",
+        "amount": 4
+      }
+    ],
+    "products": [
+      {
+        "item": "BP_ItemDescriptorPortableMiner",
+        "amount": 1
+      }
+    ],
+    "duration": 60,
     "producedIn": [
       "Build_AssemblerMk1"
     ]

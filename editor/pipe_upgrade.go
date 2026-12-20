@@ -244,11 +244,8 @@ func UpgradePipes(sd *SaveData) (pipeCount int, err error) {
 			continue
 		}
 		for _, h := range headers {
-			cn := h.ClassName
-			if strings.Contains(cn, "Build_Pipeline.") || strings.Contains(cn, "Build_Pipeline_NoIndicator.") {
-				if !strings.Contains(cn, "MK2") {
-					pipeCount++
-				}
+			if isMk1Pipe(h.ClassName) {
+				pipeCount++
 			}
 		}
 	}
@@ -276,7 +273,7 @@ func UpgradePipes(sd *SaveData) (pipeCount int, err error) {
 		newBody = append(newBody, newTocBlob...)
 
 		// Process data blob - must handle per-object binarySize fields
-		newDataBlob := upgradeDataBlobPipes(body, level)
+		newDataBlob := upgradeDataBlobPipes(body, level, ctx)
 
 		// Write data blob length + data blob
 		binary.LittleEndian.PutUint64(lenBuf[:], uint64(len(newDataBlob)))
@@ -300,44 +297,81 @@ func UpgradePipes(sd *SaveData) (pipeCount int, err error) {
 	return pipeCount, nil
 }
 
-// upgradeDataBlobPipes processes the data blob for a level, replacing pipe
-// strings in each object's binary data and updating binarySize fields.
-func upgradeDataBlobPipes(body []byte, level *LevelInfo) []byte {
-	if level.ObjectCount == 0 {
-		return body[level.DataBlobStart:level.DataBlobEnd]
-	}
+// isMk1Pipe reports whether a class name is a Mk1 pipe, with or without indicator.
+func isMk1Pipe(class string) bool {
+	return !strings.Contains(class, "MK2") &&
+		(strings.Contains(class, "Build_Pipeline.") || strings.Contains(class, "Build_Pipeline_NoIndicator."))
+}
 
+// upgradeDataBlobPipes rebuilds a level's data blob with the Mk2 recipe in every
+// pipe that gets upgraded. All other objects are copied unchanged.
+func upgradeDataBlobPipes(body []byte, level *LevelInfo, ctx *parser.VersionContext) []byte {
 	dataBlob := body[level.DataBlobStart:level.DataBlobEnd]
-
-	// The data blob starts with countEntities (int32), then per-object entries.
-	// We use the pre-parsed DataObjOffsets and DataObjSizes to identify each
-	// object's region. Each region contains:
-	//   [saveCustomVersion + shouldMigrate] (if levelVersion >= 38)
-	//   binarySize (int32)
-	//   binaryData (binarySize bytes)  ← strings live here
-	//   [shouldSerialize + FSaveObjectVersionData] (if saveCustomVersion >= 53)
-
-	var result []byte
-
-	// Copy countEntities (first 4 bytes)
-	result = append(result, dataBlob[:4]...)
-
-	for i := int32(0); i < level.ObjectCount; i++ {
-		objStart := level.DataObjOffsets[i]
-		objEnd := objStart + level.DataObjSizes[i]
-		objData := dataBlob[objStart:objEnd]
-
-		// Parse the object entry to find its region
-		// No string replacement in data blob - see comment below
-		_ = level.LevelVersion
-
-		// Do NOT replace pipe strings in binaryData/restData. The property
-		// structure uses propBinarySize fields that would become stale when
-		// string lengths change, corrupting subsequent property reads. The
-		// TOC class name change is sufficient for the game to load the entity
-		// as Mk2; recipe references in mCustomizationData are just metadata.
-		result = append(result, objData...)
+	if level.ObjectCount == 0 || len(level.DataObjOffsets) == 0 {
+		return dataBlob
 	}
 
+	toc := body[level.TocDataStart:level.TocDataEnd]
+	_, classes, _ := objectSortKeys(toc, level.TocHeaderOffsets, ctx)
+
+	// countEntities comes first, then the objects
+	result := make([]byte, 0, len(dataBlob))
+	result = append(result, dataBlob[:4]...)
+	for i, start := range level.DataObjOffsets {
+		obj := dataBlob[start : start+level.DataObjSizes[i]]
+		if isMk1Pipe(classes[i]) {
+			sizePos := 0
+			if level.LevelVersion >= 38 {
+				sizePos = 8 // after saveCustomVersion and shouldMigrate
+			}
+			isActor := binary.LittleEndian.Uint32(toc[level.TocHeaderOffsets[i]:]) != 0
+			obj = upgradePipeRecipe(obj, sizePos, isActor, IsCompletePropertyTagType(ctx, level.SaveCustomVersions[i]))
+		}
+		result = append(result, obj...)
+	}
 	return result
+}
+
+// Recipes a pipe can be built with. The game refunds their cost on dismantling.
+var mk2PipeRecipes = map[string]string{
+	"/Game/FactoryGame/Recipes/Buildings/Recipe_Pipeline.Recipe_Pipeline_C":                         "/Game/FactoryGame/Recipes/Buildings/Recipe_PipelineMK2.Recipe_PipelineMK2_C",
+	"/Game/FactoryGame/Recipes/Buildings/Recipe_Pipeline_NoIndicator.Recipe_Pipeline_NoIndicator_C": "/Game/FactoryGame/Recipes/Buildings/Recipe_PipelineMK2_NoIndicator.Recipe_PipelineMK2_NoIndicator_C",
+}
+
+// upgradePipeRecipe returns obj with its mBuiltWithRecipe changed from the Mk1 to
+// the Mk2 pipe. sizePos is where the object's binarySize field is. The name gets
+// longer, so that field and the property's own size grow with it.
+func upgradePipeRecipe(obj []byte, sizePos int, isActor, useCompleteTag bool) []byte {
+	dataStart := sizePos + 4
+	dataEnd := dataStart + int(binary.LittleEndian.Uint32(obj[sizePos:]))
+
+	upgraded := obj
+	WalkObjectProperties(obj[dataStart:dataEnd], isActor, useCompleteTag, func(it PropIteration) bool {
+		if it.Name != "mBuiltWithRecipe" {
+			return true
+		}
+		if it.Header.PropType != "ObjectProperty" {
+			return false
+		}
+		valueStart := dataStart + it.ValuePos
+		valueEnd := valueStart + int(it.Header.PropBinarySize)
+		r := parser.NewBinaryReader(obj[valueStart:valueEnd])
+		r.ReadString() // level name
+		pathStart := valueStart + r.Position()
+		mk2, ok := mk2PipeRecipes[r.ReadString()]
+		if !ok {
+			return false
+		}
+
+		newPath := buildFStringBytes(mk2, false)
+		grown := len(newPath) - (valueEnd - pathStart)
+		upgraded = make([]byte, 0, len(obj)+grown)
+		upgraded = append(upgraded, obj[:pathStart]...)
+		upgraded = append(upgraded, newPath...)
+		upgraded = append(upgraded, obj[valueEnd:]...)
+		binary.LittleEndian.PutUint32(upgraded[sizePos:], uint32(dataEnd-dataStart+grown))
+		binary.LittleEndian.PutUint32(upgraded[dataStart+it.PropBinarySizePos:], uint32(int(it.Header.PropBinarySize)+grown))
+		return false
+	})
+	return upgraded
 }

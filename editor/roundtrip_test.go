@@ -321,8 +321,8 @@ func TestUpgradePipesKeepsPathNames(t *testing.T) {
 	}
 
 	// The TOC class name is what the game uses to decide the entity type, so
-	// every pipe must read as Mk2 there. Mk1 strings deliberately survive inside
-	// the data blob (recipe refs in mCustomizationData), so don't scan raw bytes.
+	// every pipe must read as Mk2 there. Path names keep their Mk1 spelling, so
+	// don't scan raw bytes.
 	for p, class := range after {
 		if !strings.Contains(class, "MK2") {
 			t.Errorf("pipe %q still has a Mk1 class name after upgrade: %s", p, class)

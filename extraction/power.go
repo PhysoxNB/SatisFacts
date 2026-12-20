@@ -62,14 +62,10 @@ func ExtractGeneratorPower(buildingTypes map[string]string, buildingFacts map[st
 			continue
 		}
 
-		data.TotalGenerators++
-
-		// Determine if generator is enabled
-		hasIsProducing := bf.HasIsProducing
-		hasProductivityMonitor := bf.HasProductivityMonitor
-		hasProductionDuration := bf.HasProductionDuration
-		isProductionPaused := bf.IsProductionPaused
-		isEnabled := (hasIsProducing || hasProductivityMonitor || hasProductionDuration) && !isProductionPaused
+		// An APA gives its 500 MW with or without a matrix. It stays in the list,
+		// but the power analytics add it to the totals, so it's not summed here.
+		isAPA := strings.Contains(typeLower, "alienpowerbuilding")
+		producing := isAPA || generatorIsProducing(bf)
 
 		// Check power connection
 		hasPowerConnection := bf.WireCount > 0
@@ -85,36 +81,29 @@ func ExtractGeneratorPower(buildingTypes map[string]string, buildingFacts map[st
 			maxMW = actualMW
 		}
 		// Modded generators (e.g. MkPlus nuclear) may not store mBaseProduction.
-		// Fall back to the known base power for this generator type.
-		if maxMW == 0 {
-			basePower := getGeneratorBasePower(typeLower)
-			if basePower > 0 {
-				maxMW = basePower
-			}
-		}
-		// Geothermal: no mDynamicProductionCapacity
-		if !bf.HasDynamicProductionCapacity {
-			if isEnabled && maxMW > 0 {
-				actualMW = maxMW
-			} else if !isEnabled {
-				actualMW = 0
-			}
-		}
-
+		// Idle generators don't store anything either. Fall back to the known
+		// base power for this generator type.
 		// Theoretical max = base power × clock speed.
 		var theoreticalMaxMW float64
-		basePower := getGeneratorBasePower(typeLower)
-		if basePower > 0 {
+		if basePower := getGeneratorBasePower(typeLower); basePower > 0 {
 			clockSpeed := 1.0 // default 100%
 			if bf.HasCurrentPotential && bf.CurrentPotential > 0 {
 				clockSpeed = float64(bf.CurrentPotential)
 			}
 			theoreticalMaxMW = basePower * clockSpeed
-		} else if maxMW > 0 {
+			if maxMW == 0 {
+				maxMW = theoreticalMaxMW
+			}
+		} else {
 			// Geothermal or unknown: use actual maxMW as theoretical
 			theoreticalMaxMW = maxMW
 		}
-		data.TheoreticalMaxMW += theoreticalMaxMW
+		// Geothermal: no mDynamicProductionCapacity
+		if !producing {
+			actualMW = 0
+		} else if !bf.HasDynamicProductionCapacity {
+			actualMW = maxMW
+		}
 
 		// Determine status
 		var status, reason string
@@ -122,24 +111,16 @@ func ExtractGeneratorPower(buildingTypes map[string]string, buildingFacts map[st
 			status = "Standby"
 			reason = "Not connected to power network"
 			actualMW = 0
-			data.StandbyGenerators++
-			data.StandbyCapacityMW += maxMW
-		} else if !isEnabled {
+		} else if bf.IsProductionPaused {
 			status = "Standby"
 			reason = "Disabled/Paused"
 			actualMW = 0
-			data.StandbyGenerators++
-			data.StandbyCapacityMW += maxMW
 		} else if actualMW == 0 {
 			status = "Standby"
 			reason = "No Fuel / Not Producing"
-			data.StandbyGenerators++
-			data.StandbyCapacityMW += maxMW
 		} else if actualMW < maxMW*0.95 {
 			status = "Running"
 			reason = "Fuel-Starved"
-			data.ActiveGenerators++
-			data.ActiveCapacityMW += actualMW
 		} else {
 			status = "Running"
 			clockPct := 100.0
@@ -147,10 +128,20 @@ func ExtractGeneratorPower(buildingTypes map[string]string, buildingFacts map[st
 				clockPct = float64(bf.CurrentPotential) * 100.0
 			}
 			reason = "Producing at " + fmt.Sprintf("%.0f%%", clockPct) + " clock"
-			data.ActiveGenerators++
-			data.ActiveCapacityMW += actualMW
 		}
-		data.TotalCapacityMW += maxMW
+
+		if !isAPA {
+			data.TotalGenerators++
+			data.TotalCapacityMW += maxMW
+			data.TheoreticalMaxMW += theoreticalMaxMW
+			if status == "Running" {
+				data.ActiveGenerators++
+				data.ActiveCapacityMW += actualMW
+			} else {
+				data.StandbyGenerators++
+				data.StandbyCapacityMW += maxMW
+			}
+		}
 
 		// Generator type
 		generatorType := "Unknown"
@@ -210,6 +201,15 @@ func ExtractGeneratorPower(buildingTypes map[string]string, buildingFacts map[st
 	return data
 }
 
+// generatorIsProducing reports whether a generator was running when the save was
+// made. The game leaves mIsProducing out when it's false.
+func generatorIsProducing(bf *BuildingFacts) bool {
+	if bf.IsProductionPaused {
+		return false
+	}
+	return bf.IsProducing || bf.DynamicProductionCapacity > 0
+}
+
 func extractFuelType(bf *BuildingFacts, resourceNodeFacts map[string]*ResourceNodeFacts, inventoryStacks map[string][]InventoryStack) string {
 	// Check mExtractableResource (geothermal)
 	if bf.ExtractableResource != "" {
@@ -266,9 +266,9 @@ func getConsumerBasePower(typeLower string) float64 {
 	return bestMW
 }
 
-// What a locomotive pulls when it's flat out accelerating. We only use this to
-// show the top of the range in the report, never as a counted value. The 25 MW
-// minimum lives in power_data.json with the rest of the building numbers.
+// What a locomotive pulls when it's flat out accelerating. Only used for the
+// maximum in the report, the real draw comes from the save. The 25 MW minimum
+// lives in power_data.json with the rest of the building numbers.
 const locomotiveMaxDrawMW = 110.0
 
 // railBuildingKind picks out the rail buildings the normal producer logic
@@ -323,6 +323,57 @@ func railPowerStatus(kind string, currentMW, ratedMW float64, bf *BuildingFacts)
 	return actualMW, maxMW, "Idle", "Powered, waiting for a train"
 }
 
+func isHypertubeEntrance(typePath string) bool {
+	return classInfoFor(typePath).containsLower["pipehyperstart"]
+}
+
+// hypertubePowerStatus handles hypertube entrances. They have no recipe or
+// mIsProducing, so the producer logic would call them paused or "producing".
+func hypertubePowerStatus(currentMW, ratedMW float64, bf *BuildingFacts) (actualMW, maxMW float64, status, reason string) {
+	if bf.WireCount == 0 {
+		return 0, ratedMW, "Standby", "Not connected to power network"
+	}
+	if currentMW >= ratedMW*0.5 {
+		return currentMW, ratedMW, "Running", "Active"
+	}
+	return currentMW, ratedMW, "Idle", "Standby power only"
+}
+
+// isTruckStation matches the normal and the fluid truck station.
+func isTruckStation(typePath string) bool {
+	return classInfoFor(typePath).containsLower["truckstation"]
+}
+
+// truckStationPowerStatus is the freight platform logic for truck stations.
+// They're on a normal wire, so there's no rail circuit to check.
+func truckStationPowerStatus(currentMW, ratedMW float64, bf *BuildingFacts) (actualMW, maxMW float64, status, reason string) {
+	if bf.WireCount == 0 {
+		return 0, ratedMW, "Standby", "Not connected to power network"
+	}
+	if currentMW >= ratedMW*0.5 {
+		return currentMW, ratedMW, "Running", "Transferring cargo"
+	}
+	return currentMW, ratedMW, "Idle", "Powered, no cargo transfer"
+}
+
+// isPoweredLight matches the lights that use power. The control panel doesn't.
+func isPoweredLight(typePath string) bool {
+	has := classInfoFor(typePath).containsLower
+	return has["build_ceilinglight"] || has["build_streetlight"] || has["build_floodlight"]
+}
+
+// lightPowerStatus handles lights. A light that's off has no consumption stored
+// at all. Unwired ones can still have an old value, so check the wire first.
+func lightPowerStatus(currentMW, ratedMW float64, bf *BuildingFacts) (actualMW, maxMW float64, status, reason string) {
+	if bf.WireCount == 0 {
+		return 0, ratedMW, "Standby", "Not connected to power network"
+	}
+	if currentMW > 0 {
+		return currentMW, ratedMW, "Running", "Active"
+	}
+	return 0, ratedMW, "Idle", "Light is off"
+}
+
 // expectedConsumerPower calculates expected power consumption at a given clock speed.
 // Formula from power_data.json: power = base * (clock_speed/100)^1.321928
 func expectedConsumerPower(baseMW float64, clockSpeedPct float32) float64 {
@@ -339,6 +390,11 @@ func isNonPowerConsumer(typeLower string) bool {
 	if strings.Contains(typeLower, "pipelinepump") || strings.Contains(typeLower, "pipepump") {
 		return false
 	}
+	// Same for hypertube entrances and lights, the "hyper", "light" and "wall"
+	// entries below would drop them.
+	if isHypertubeEntrance(typeLower) || isPoweredLight(typeLower) {
+		return false
+	}
 	// ResourceSinkShop is where you buy coupons, not a power consumer.
 	if strings.Contains(typeLower, "resourcesinkshop") {
 		return true
@@ -351,7 +407,7 @@ func isNonPowerConsumer(typeLower string) bool {
 		"powerpole", "powertower", "powerline", "powerswitch",
 		"powerstorage",
 		"tradingpost", "tradestation",
-		"hub", "spacelevator",
+		"hub", "spaceelevator",
 		"blueprintdesigner",
 		"sign", "lamp", "light", "beacon",
 		"door", "wall", "foundation", "ramp", "walkway", "roof",
@@ -360,7 +416,6 @@ func isNonPowerConsumer(typeLower string) bool {
 		"pipesupport",
 		"hypertube", "hyper",
 		"railroad", "rail", "switch", "signal",
-		"truckstation",
 		// Empty platforms have power info but always report 0 MW.
 		// Freight platforms and train stations are not in this list anymore –
 		// they report real numbers. See railPowerStatus.
@@ -408,8 +463,9 @@ func ExtractPowerConsumption(
 			continue
 		}
 
-		// Must have mPowerInfo to be a power consumer
-		if bf.PowerInfoRef == "" {
+		// Must have mPowerInfo to be a power consumer. Lights are the exception,
+		// see ProcessObject.
+		if bf.PowerInfoRef == "" && !isPoweredLight(typePath) {
 			continue
 		}
 
@@ -453,76 +509,41 @@ func ExtractPowerConsumption(
 			if !isExtractor {
 				hasInput := len(buildingInventory.InputStacks) > 0
 				totalInputCount := float64(0)
-				filledInputSlots := 0
 				for _, stack := range buildingInventory.InputStacks {
 					totalInputCount += stack.Count
-					if stack.Count > 0 {
-						filledInputSlots++
-					}
 				}
 				isStarving = !hasInput || totalInputCount == 0
 
-				// If we know the recipe, also check that enough distinct input
-				// slots are filled. A recipe with 2 ingredients needs 2 filled
-				// slots - having only one (e.g. Crude Oil but no Empty Canister)
-				// means the building is starving.
-				recipePath := buildingRecipes[instanceName]
-				ingredients := GetRecipeIngredients(recipePath)
-				if ingredients != nil && filledInputSlots < len(ingredients) {
-					isStarving = true
+				// If we know the recipe, check there's enough for another cycle.
+				if ingredients := GetRecipeIngredients(buildingRecipes[instanceName]); ingredients != nil {
+					isStarving = !hasRecipeInputs(ingredients, buildingInventory.InputStacks)
 				}
 			}
 
 			// Check if output is full (blocked)
-			hasOutput := len(buildingInventory.OutputStacks) > 0
-			hasFullOutput := false
-
-			if hasOutput {
-				recipePath := buildingRecipes[instanceName]
-				perCycleOutputs := GetPerCycleOutputs(recipePath)
-
-				clockSpeed := float32(100)
-				if cs, ok := clockSpeeds[instanceName]; ok {
-					clockSpeed = cs
+			if products := GetPerCycleOutputs(buildingRecipes[instanceName]); len(products) > 0 {
+				sloopMult := 1.0
+				if sloopCount, ok := productionBoosts[instanceName]; ok {
+					sloopMult = sloopMultiplier(typeLower, sloopCount)
 				}
-				productionBoost := float32(1.0)
-				if pb, ok := productionBoosts[instanceName]; ok {
-					productionBoost = pb
-				}
-				totalMultiplier := float64(clockSpeed) / 100.0 * float64(productionBoost)
-
-				hasRecipeData := len(perCycleOutputs) > 0
-
+				isBlocked = isOutputFull(products, buildingInventory.OutputStacks, sloopMult)
+			} else {
+				// No recipe to go by, so call it full at 80%.
 				for _, stack := range buildingInventory.OutputStacks {
-					if stack.Item == "" {
-						continue
-					}
-					stackSize := GetBuildingOutputStackSize(stack.Item)
-
-					if hasRecipeData {
-						// Use per-cycle output calculation
-						outputPerCycle := float64(0)
-						for _, p := range perCycleOutputs {
-							if p.Item == stack.Item {
-								outputPerCycle = p.Amount
-								break
-							}
-						}
-						nextCycleOutput := outputPerCycle * totalMultiplier
-						if nextCycleOutput > 0 && (stack.Count+nextCycleOutput) > float64(stackSize) {
-							hasFullOutput = true
-							break
-						}
-					} else {
-						// Fallback: use 80% threshold
-						if stack.Count >= float64(stackSize)*0.80 {
-							hasFullOutput = true
-							break
-						}
+					if stack.Count >= float64(GetBuildingOutputStackSize(stack.rawClass))*0.80 {
+						isBlocked = true
+						break
 					}
 				}
 			}
-			isBlocked = hasFullOutput
+
+			// A machine in the middle of a cycle has already used up its input,
+			// so low stock doesn't mean it's waiting. Extractors keep going too
+			// until the output is really full.
+			if bf.IsProducing && !isProductionPaused {
+				isStarving = false
+				isBlocked = false
+			}
 		}
 
 		// Check if building has any output connections (belts or pipes)
@@ -531,6 +552,18 @@ func ExtractPowerConsumption(
 		blockedReason := "Output full (waiting for space)"
 		if noOutputConnection {
 			blockedReason = "No output belt/pipe connected"
+		}
+
+		// An extractor that isn't producing and has barely started its cycle is
+		// most likely waiting for room.
+		progress, hasProgress := extractorProgress[instanceName]
+		noProgress := hasProgress && progress < 0.1 && !bf.IsProducing
+
+		idleReason := "Standby (not actively producing)"
+		if isExtractor {
+			idleReason = "Standby (not actively extracting)"
+		} else if hasNoRecipe && isManufacturer(typeLower) {
+			idleReason = "No recipe set"
 		}
 
 		// Process power consumption
@@ -547,16 +580,7 @@ func ExtractPowerConsumption(
 		expectedMW := expectedConsumerPower(basePowerMW, clockSpeedPct)
 		// Apply somersloop power penalty: power = expected × (1 + sloopCount/maxSlots)^2
 		if sloopCount, ok := productionBoosts[instanceName]; ok && sloopCount > 0 {
-			maxSlots := 1
-			for key, slots := range somersloopMaxSlots {
-				if strings.Contains(typeLower, key) {
-					maxSlots = slots
-					break
-				}
-			}
-			boostFraction := float64(sloopCount) / float64(maxSlots)
-			sloopPowerMult := math.Pow(1.0+boostFraction, 2)
-			expectedMW *= sloopPowerMult
+			expectedMW *= math.Pow(sloopMultiplier(typeLower, sloopCount), 2)
 		}
 		// Consumption matching expected power (within 50%) means the building is running.
 		isRunningAtLowClock := expectedMW > 0 && currentMW >= expectedMW*0.5
@@ -566,6 +590,12 @@ func ExtractPowerConsumption(
 
 		if railKind := railBuildingKind(typeLower); railKind != "" {
 			actualMW, maxMW, status, reason = railPowerStatus(railKind, currentMW, expectedMW, bf)
+		} else if isHypertubeEntrance(typePath) {
+			actualMW, maxMW, status, reason = hypertubePowerStatus(currentMW, expectedMW, bf)
+		} else if isTruckStation(typePath) {
+			actualMW, maxMW, status, reason = truckStationPowerStatus(currentMW, expectedMW, bf)
+		} else if isPoweredLight(typePath) {
+			actualMW, maxMW, status, reason = lightPowerStatus(currentMW, expectedMW, bf)
 		} else if !hasPowerConnection && currentMW == 0 {
 			// Not connected to power network
 			status = "Standby"
@@ -588,19 +618,18 @@ func ExtractPowerConsumption(
 					maxMW = -1
 				}
 				actualMW = currentMW
-				if hasInventoryData && isBlocked {
+				if isProductionPaused {
+					status = "Paused"
+					reason = "Manually paused"
+				} else if hasInventoryData && isBlocked {
 					status = "Blocked"
 					reason = blockedReason
 				} else if hasInventoryData && isStarving && !isExtractor && !hasNoRecipe {
 					status = "Starving"
 					reason = "No input items (waiting for material)"
 				} else {
-					status = "Paused"
-					if hasNoRecipe {
-						reason = "Manually paused or no recipe"
-					} else {
-						reason = "Manually paused"
-					}
+					status = "Idle"
+					reason = idleReason
 				}
 			} else if isActive && isRunningAtLowClock {
 				// Building is running at low clock speed - consumption matches expected formula.
@@ -628,8 +657,7 @@ func ExtractPowerConsumption(
 					}
 				} else {
 					if isExtractor {
-						extractProgress, hasEP := extractorProgress[instanceName]
-						if hasEP && extractProgress < 0.1 {
+						if noProgress {
 							status = "Blocked"
 							reason = blockedReason
 							isBlocked = true
@@ -666,8 +694,7 @@ func ExtractPowerConsumption(
 							reason = "No input items (waiting for material)"
 						}
 					} else if isExtractor {
-						extractProgress, hasEP := extractorProgress[instanceName]
-						if hasEP && extractProgress < 0.1 {
+						if noProgress {
 							status = "Blocked"
 							reason = blockedReason
 							isBlocked = true
@@ -682,8 +709,7 @@ func ExtractPowerConsumption(
 				} else {
 					// No inventory data
 					if isExtractor {
-						extractProgress, hasEP := extractorProgress[instanceName]
-						if hasEP && extractProgress < 0.1 {
+						if noProgress {
 							status = "Blocked"
 							reason = blockedReason
 							isBlocked = true
@@ -719,8 +745,7 @@ func ExtractPowerConsumption(
 								reason = "No input items (waiting for material)"
 							}
 						} else if isExtractor {
-							extractProgress, hasEP := extractorProgress[instanceName]
-							if hasEP && extractProgress < 0.1 {
+							if noProgress {
 								status = "Blocked"
 								reason = blockedReason
 								isBlocked = true
@@ -734,8 +759,7 @@ func ExtractPowerConsumption(
 						}
 					} else {
 						if isExtractor {
-							extractProgress, hasEP := extractorProgress[instanceName]
-							if hasEP && extractProgress < 0.1 {
+							if noProgress {
 								status = "Blocked"
 								reason = blockedReason
 								isBlocked = true
@@ -749,19 +773,18 @@ func ExtractPowerConsumption(
 						}
 					}
 				} else {
-					if hasInventoryData && isBlocked {
+					if isProductionPaused {
+						status = "Paused"
+						reason = "Manually paused"
+					} else if hasInventoryData && isBlocked {
 						status = "Blocked"
 						reason = blockedReason
 					} else if hasInventoryData && isStarving && !isExtractor && !hasNoRecipe {
 						status = "Starving"
 						reason = "No input items (waiting for material)"
 					} else {
-						status = "Paused"
-						if hasNoRecipe {
-							reason = "Manually paused or no recipe"
-						} else {
-							reason = "Manually paused"
-						}
+						status = "Idle"
+						reason = idleReason
 					}
 				}
 			}
@@ -772,8 +795,10 @@ func ExtractPowerConsumption(
 			if status == "Unknown" {
 				if isActive {
 					status = "Running"
-				} else {
+				} else if isProductionPaused {
 					status = "Paused"
+				} else {
+					status = "Idle"
 				}
 			}
 

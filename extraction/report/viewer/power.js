@@ -41,7 +41,8 @@
         var theoMax = bal.theoretical_max_mw || 0;
         if (theoMax > 0) {
             var theoAug = (theoMax + apaBase) * apaMult;
-            grid.appendChild(card(t('card.max_theoretical'), fmtMw(theoAug), t('desc.all_generators_apa', apaMult.toFixed(1)), '#f59e0b'));
+            var theoSub = apa.building_count > 0 ? t('desc.all_generators_apa', apaMult.toFixed(1)) : t('desc.all_generators');
+            grid.appendChild(card(t('card.max_theoretical'), fmtMw(theoAug), theoSub, '#f59e0b'));
         }
         var locoMW = bal.locomotive_consumption_mw || 0;
         var consumptionSub = t('desc.active_buildings', (con.active_buildings || 0));
@@ -50,9 +51,9 @@
         }
         var theoCons = con.total_theoretical_mw || 0;
         if (theoCons > 0) {
-            consumptionSub += ' \u00B7 ' + t('col.max') + ': ' + fmtMw(theoCons);
+            consumptionSub += '<br>' + t('label.total_max') + ': ' + fmtMw(theoCons);
         }
-        grid.appendChild(card(t('card.consumption'), fmtMw(bal.consumption_mw), consumptionSub, '#ef4444'));
+        grid.appendChild(card(t('card.consumption'), fmtMw(bal.consumption_mw), html(consumptionSub), '#ef4444'));
         grid.appendChild(card(surplus >= 0 ? t('card.surplus') : t('card.deficit'), (surplus >= 0 ? '+' : '') + fmtMw(surplus), surplus >= 0 ? t('desc.power_available') : t('desc.not_enough_power'), surplus >= 0 ? '#22c55e' : '#ef4444'));
         if (storage.capacity_mwh) {
             var storageSubtext = (storage.count || 0) + ' ' + t('label.units') + ' \u00B7 ' + fmtMw(storage.max_charge_rate_mw || 0) + ' ' + t('label.max_charge');
@@ -265,13 +266,17 @@
                     var locoBase = loco.base_mw || 25;
                     var locoMax = loco.max_draw_mw || 110;
                     locoPopover.appendChild(h('div', { style: 'margin-bottom: 8px;' },
-                        h('strong', { style: 'color: #06b6d4; font-size: 1.05em;', text: t('loco.title', loco.count, fmtMw(locoBase), fmtMw(loco.counted_mw || 0)) })));
+                        h('strong', { style: 'color: #06b6d4; font-size: 1.05em;', text: t('loco.title', loco.count, fmtMw(loco.counted_mw || 0)) })));
                     locoPopover.appendChild(h('div', { style: 'color: #ccc; margin-bottom: 6px;',
-                        text: t('loco.no_power_data') }));
+                        text: t('loco.from_save') }));
+                    if (loco.unpowered > 0) {
+                        locoPopover.appendChild(h('div', { style: 'color: #fbbf24; margin-bottom: 6px;',
+                            text: t('loco.unpowered', loco.unpowered) }));
+                    }
                     locoPopover.appendChild(h('div', { style: 'color: #ccc; margin-bottom: 6px;',
                         text: t('loco.min_power', fmtMw(locoBase), fmtMw(locoMax)) }));
-                    locoPopover.appendChild(h('div', { style: 'color: #fbbf24;',
-                        text: t('loco.real_higher_warn', fmtMw(loco.upper_est_mw || 0)) }));
+                    locoPopover.appendChild(h('div', { style: 'color: #ccc;',
+                        text: t('loco.live_note', fmtMw(loco.upper_est_mw || 0)) }));
                     // Position below the button, anchored to the right edge so
                     // the popover opens leftward (avoids cutoff on small monitors)
                     var rect = locoBtn.getBoundingClientRect();

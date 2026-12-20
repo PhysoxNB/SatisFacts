@@ -159,7 +159,8 @@ func populateBuildingFacts(obj *parser.SaveObject) *BuildingFacts {
 		bf.IsProducing = v
 		bf.HasIsProducing = true
 	}
-	if v, ok := GetPropBool(obj, "mIsProductionPaused"); ok {
+	// The game also sets this on personnel elevators that are just standing still.
+	if v, ok := GetPropBool(obj, "mIsProductionPaused"); ok && !strings.Contains(bf.TypePath, "Build_Elevator") {
 		bf.IsProductionPaused = v
 	}
 	if _, ok := obj.Properties["mProductivityMonitorEnabled"]; ok {

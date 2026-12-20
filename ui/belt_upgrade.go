@@ -46,7 +46,10 @@ func (a *App) GetBeltInventory(savePath string) (info *BeltInventoryInfo, err er
 	}
 
 	hubTier := editor.DetectHubTier(sd.Decompressed)
-	maxBelt, maxLift, maxPipe := editor.MaxUnlockedMk(hubTier)
+	maxBelt, maxLift, maxPipe, ok := editor.UnlockedMk(sd.Decompressed, sd.VersionCtx)
+	if !ok {
+		maxBelt, maxLift, maxPipe = editor.MaxUnlockedMk(hubTier)
+	}
 
 	return &BeltInventoryInfo{
 		Items:     items,

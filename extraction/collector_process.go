@@ -80,6 +80,9 @@ func (e *ExtractedData) ProcessObject(obj *parser.SaveObject, extractStructures 
 		if raw, ok := GetPropArray(obj, "mInventoryStacks"); ok {
 			e.InventoryStacks[instanceName] = parseInventoryStacks(raw)
 			e.InventoryTotalSlots[instanceName] = len(raw)
+			if capacity := fluidCapacity(obj, e.InventoryStacks[instanceName]); capacity > 0 {
+				e.inventoryFluidCapacity[instanceName] = capacity
+			}
 		}
 	}
 
@@ -94,13 +97,18 @@ func (e *ExtractedData) ProcessObject(obj *parser.SaveObject, extractStructures 
 	// Modded buildings (e.g. RefinedPower) may not match computeIsBuilding
 	// keywords but still have mPowerInfo. Detect them by property presence
 	// so power info gets inlined and they appear in the power tab.
-	// Exclude hypertube entrances — they have mPowerInfo but are infrastructure,
-	// not buildings. Rendering them as building squares misplaces them on the map.
+	// Hypertube entrances come in this way too. The map draws those itself, so
+	// BuildMapData skips them.
 	if !isBuildingType && instanceName != "" && obj.Properties != nil {
-		if _, hasPowerInfo := obj.Properties["mPowerInfo"]; hasPowerInfo &&
-			!ci.containsLower["pipehyperstart"] {
+		if _, hasPowerInfo := obj.Properties["mPowerInfo"]; hasPowerInfo {
 			isBuildingType = true
 		}
+	}
+
+	// Lights use power but have no mPowerInfo, so the check above misses them.
+	// The map skips these as well, they're already on it as structures.
+	if isPoweredLight(typePath) {
+		isBuildingType = true
 	}
 
 	if isBuildingType && instanceName != "" {
@@ -118,7 +126,13 @@ func (e *ExtractedData) ProcessObject(obj *parser.SaveObject, extractStructures 
 
 	// Inline power info fields onto the parent building's BuildingFacts
 	if ci.containsLower["powerinfo"] && !ci.containsLower["powerconnection"] && instanceName != "" {
-		if buildingInst, ok := e.powerInfoToBuilding[instanceName]; ok {
+		buildingInst, ok := e.powerInfoToBuilding[instanceName]
+		if !ok {
+			// No mPowerInfo pointing here (lights), try the parent.
+			buildingInst = stripLastComponent(instanceName)
+			_, ok = e.BuildingFacts[buildingInst]
+		}
+		if ok {
 			if bf, ok2 := e.BuildingFacts[buildingInst]; ok2 && bf != nil {
 				if v, ok2 := GetPropFloat32(obj, "mTargetConsumption"); ok2 {
 					bf.TargetConsumption = v
@@ -137,6 +151,24 @@ func (e *ExtractedData) ProcessObject(obj *parser.SaveObject, extractStructures 
 					bf.HasPowerInfoPotential = true
 				}
 			}
+		}
+	}
+
+	// Locomotives have a power info as well, but no mPowerInfo pointing at it,
+	// so go by the name of the parent instead.
+	if ci.containsLower["powerinfo"] && instanceName != "" {
+		if loco, ok := e.locomotivePower[stripLastComponent(instanceName)]; ok {
+			if v, ok2 := GetPropFloat32(obj, "mTargetConsumption"); ok2 {
+				loco.drawMW = float64(v)
+				loco.hasDraw = true
+			}
+		}
+	}
+
+	// The game leaves mIsSwitchOn out when a switch is off.
+	if ci.containsLower["powerswitch"] && instanceName != "" {
+		if on, ok := GetPropBool(obj, "mIsSwitchOn"); ok && on {
+			e.closedPowerSwitches[instanceName] = true
 		}
 	}
 
@@ -323,6 +355,7 @@ func (e *ExtractedData) ProcessObject(obj *parser.SaveObject, extractStructures 
 	if ci.containsLower["train"] {
 		if ci.containsLower["locomotive"] {
 			e.Trains.Locomotives++
+			e.locomotivePower[instanceName] = &locomotivePower{}
 		} else if ci.containsLower["wagon"] {
 			e.Trains.Wagons++
 		}
@@ -366,16 +399,8 @@ func (e *ExtractedData) ProcessObject(obj *parser.SaveObject, extractStructures 
 	}
 
 	// === Pipe pumps ===
-	if ci.containsLower["build_pipepump"] {
-		if m := pipePumpRegex.FindStringSubmatch(typePath); m != nil {
-			var pumpType string
-			if m[1] != "" {
-				pumpType = "PipelineMk" + m[1]
-			} else {
-				pumpType = "Pipeline"
-			}
-			e.PipePumps[pumpType]++
-		}
+	if ci.containsLower["build_pipelinepump"] {
+		e.PipePumps[typePath]++
 	}
 
 	// === Vehicles ===
@@ -584,8 +609,8 @@ func (e *ExtractedData) ProcessObject(obj *parser.SaveObject, extractStructures 
 		}
 
 		// Hypertube junctions/entrances
-		if ci.containsLower["hypertube"] && (ci.containsLower["junction"] ||
-			ci.containsLower["entrance"] || ci.containsLower["support"]) {
+		if ci.containsLower["pipehyperstart"] ||
+			(ci.containsLower["hypertube"] && ci.containsLower["junction"]) {
 			e.HypertubeJunctions++
 		}
 

@@ -141,20 +141,20 @@
         var vehicles = (d.analytics && d.analytics.vehicles) || {};
         var ib = tr.infrastructure_breakdown || {};
         var vehiclePathKm = ib.vehicle_paths_km || 0;
-        var vehicleTotal = (vehicles.Trucks || 0) + (vehicles.FluidTrucks || 0) + (vehicles.Explorers || 0) + (vehicles.Tractors || 0) + (vehicles.Golfcarts || 0) + (vehicles.Cyberwagons || 0) + (vehicles.TruckStations || 0) + (vehicles.FluidTruckStations || 0);
+        var vehicleTotal = (vehicles.trucks || 0) + (vehicles.fluidTrucks || 0) + (vehicles.explorers || 0) + (vehicles.tractors || 0) + (vehicles.golfcarts || 0) + (vehicles.cyberwagons || 0) + (vehicles.truckStations || 0) + (vehicles.fluidTruckStations || 0);
         if (vehicleTotal > 0 || vehiclePathKm > 0) {
             var s9 = section(t('section.vehicles'));
             s9.classList.add('card-section');
             var grid9 = cardGrid(5);
             if (vehiclePathKm > 0) grid9.appendChild(card(t('card.vehicle_tracks'), vehiclePathKm.toFixed(2) + ' km', t('desc.total_path_length'), TAB_COLOR));
-            if (vehicles.Trucks) grid9.appendChild(card(t('card.trucks'), fmt(vehicles.Trucks), '', TAB_COLOR));
-            if (vehicles.FluidTrucks) grid9.appendChild(card(t('card.fluid_trucks'), fmt(vehicles.FluidTrucks), '', TAB_COLOR));
-            if (vehicles.Explorers) grid9.appendChild(card(t('card.explorers'), fmt(vehicles.Explorers), '', TAB_COLOR));
-            if (vehicles.Tractors) grid9.appendChild(card(t('card.tractors'), fmt(vehicles.Tractors), '', TAB_COLOR));
-            if (vehicles.Golfcarts) grid9.appendChild(card(t('card.factory_carts'), fmt(vehicles.Golfcarts), '', TAB_COLOR));
-            if (vehicles.Cyberwagons) grid9.appendChild(card(t('card.cyberwagons'), fmt(vehicles.Cyberwagons), '', TAB_COLOR));
-            if (vehicles.TruckStations) grid9.appendChild(card(t('card.truck_stations'), fmt(vehicles.TruckStations), '', TAB_COLOR));
-            if (vehicles.FluidTruckStations) grid9.appendChild(card(t('card.fluid_truck_stations'), fmt(vehicles.FluidTruckStations), '', TAB_COLOR));
+            if (vehicles.trucks) grid9.appendChild(card(t('card.trucks'), fmt(vehicles.trucks), '', TAB_COLOR));
+            if (vehicles.fluidTrucks) grid9.appendChild(card(t('card.fluid_trucks'), fmt(vehicles.fluidTrucks), '', TAB_COLOR));
+            if (vehicles.explorers) grid9.appendChild(card(t('card.explorers'), fmt(vehicles.explorers), '', TAB_COLOR));
+            if (vehicles.tractors) grid9.appendChild(card(t('card.tractors'), fmt(vehicles.tractors), '', TAB_COLOR));
+            if (vehicles.golfcarts) grid9.appendChild(card(t('card.factory_carts'), fmt(vehicles.golfcarts), '', TAB_COLOR));
+            if (vehicles.cyberwagons) grid9.appendChild(card(t('card.cyberwagons'), fmt(vehicles.cyberwagons), '', TAB_COLOR));
+            if (vehicles.truckStations) grid9.appendChild(card(t('card.truck_stations'), fmt(vehicles.truckStations), '', TAB_COLOR));
+            if (vehicles.fluidTruckStations) grid9.appendChild(card(t('card.fluid_truck_stations'), fmt(vehicles.fluidTruckStations), '', TAB_COLOR));
             s9.appendChild(grid9);
             c.appendChild(s9);
         }

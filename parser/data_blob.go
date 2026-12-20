@@ -40,7 +40,7 @@ var skipProperties = map[string]bool{
 	"mLastInsertedFuelType": true, "mLastEditedBy": true, "mLatestDroneTrips": true,
 	"mHiddenConnections": true, "mNetworkID": true, "mNetworkNodes": true,
 	"mPathNetworkTraversabilityChangelist": true, "mShortcuts": true,
-	"mArbitrarySlotSizes": true, "mFluidBox": true, "mAdjustedSizeDiff": true,
+	"mFluidBox": true, "mAdjustedSizeDiff": true,
 	"mIsFullBlast": true, "mDesiredFacingDirection": true,
 	"mRailroadTrackConnection": true, "mConnectedTo": true,
 	"mSlottedInEquipments": true, "mEquipmentInSlot": true, "mActiveEquipmentIndex": true,

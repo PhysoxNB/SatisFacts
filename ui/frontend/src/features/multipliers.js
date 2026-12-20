@@ -13,6 +13,17 @@ export function resetMultipliersUI() {
     if (saveBtn) saveBtn.disabled = true;
 }
 
+// Up to three decimals, so 0.25 doesn't turn into 0.3.
+function formatMult(value) {
+    return String(Math.round(value * 1000) / 1000);
+}
+
+// What the user typed, or the exact old value if the field still shows it.
+function readMultInput(input, m) {
+    if (m.current >= 0 && input.value === formatMult(m.current)) return m.current;
+    return parseFloat(input.value);
+}
+
 function renderMultiplierList() {
     const listEl = $('multiplier-list');
     listEl.innerHTML = '';
@@ -23,13 +34,13 @@ function renderMultiplierList() {
     currentMultipliers.forEach((m, idx) => {
         const div = document.createElement('div');
         div.className = 'multiplier-item';
-        const currentStr = m.current >= 0 ? m.current.toFixed(1) : t('mult.not_set');
+        const currentStr = m.current >= 0 ? formatMult(m.current) : t('mult.not_set');
         const notSet = m.current < 0;
         div.innerHTML = `
             <span class="label">${t('mult.label.' + m.name)}${notSet ? ' <span class="badge badge-new">' + t('mult.new_badge') + '</span>' : ''}</span>
             <span class="current">${t('mult.current_label')}: ${currentStr}</span>
-            <input type="number" step="0.1" min="0" value="${m.target >= 0 ? m.target.toFixed(1) : '1.0'}" data-idx="${idx}" class="mult-input"/>
-            <span class="ui-max">${t('mult.ui_max', { max: m.uiMax })}</span>
+            <input type="number" step="0.1" min="0" value="${m.target >= 0 ? formatMult(m.target) : '1'}" data-idx="${idx}" class="mult-input"/>
+            <span class="ui-max">${t('mult.ui_max', { val: m.uiMax })}</span>
         `;
         listEl.appendChild(div);
     });
@@ -64,7 +75,7 @@ export function initMultipliers() {
         inputs.forEach(input => {
             const idx = parseInt(input.dataset.idx);
             const m = currentMultipliers[idx];
-            const newVal = parseFloat(input.value);
+            const newVal = readMultInput(input, m);
             // The backend treats negative targets as "leave this one alone".
             if (isNaN(newVal) || newVal < 0) {
                 input.classList.add('input-error');
@@ -76,13 +87,13 @@ export function initMultipliers() {
             const isInsert = oldVal < 0 && newVal >= 0;
             const isChanged = (oldVal >= 0 && Math.abs(newVal - oldVal) > 0.001) || isInsert;
             if (isChanged) changed = true;
-            const oldStr = oldVal >= 0 ? oldVal.toFixed(1) : t('mult.not_set');
+            const oldStr = oldVal >= 0 ? formatMult(oldVal) : t('mult.not_set');
             if (isChanged) {
                 previewHTML += `<div class="preview-row">
                     <span class="preview-label">${t('mult.label.' + m.name)}${isInsert ? ' <em>(' + t('mult.new_badge') + ')</em>' : ''}</span>
                     <span class="preview-old">${oldStr}</span>
                     <span class="preview-arrow">→</span>
-                    <span class="preview-new">${newVal.toFixed(1)}</span>
+                    <span class="preview-new">${formatMult(newVal)}</span>
                 </div>`;
             } else {
                 previewHTML += `<div class="preview-row">
@@ -109,7 +120,7 @@ export function initMultipliers() {
             showInlineProgress('mult', t('mult.patching'));
             inputs.forEach(input => {
                 const idx = parseInt(input.dataset.idx);
-                currentMultipliers[idx].target = parseFloat(input.value);
+                currentMultipliers[idx].target = readMultInput(input, currentMultipliers[idx]);
             });
             const outputPath = buildOutputPath(outputDir, inputPath, '_multipliers');
             await window.go.main.App.PatchMultipliers(inputPath, outputPath, currentMultipliers);

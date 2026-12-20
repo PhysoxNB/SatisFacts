@@ -459,28 +459,9 @@ func splineLengthFromProperty(p parser.Property) float64 {
 		p1 := pts[i+1].loc
 		t1 := pts[i+1].arriveTan
 
-		dx, dy, dz := p1[0]-p0[0], p1[1]-p0[1], p1[2]-p0[2]
-		segLen := math.Sqrt(dx*dx + dy*dy + dz*dz)
-
-		// Check if segment is straight: tangents parallel to (p1-p0).
-		straight := false
-		if segLen > 0.001 {
-			t0Len := math.Sqrt(t0[0]*t0[0] + t0[1]*t0[1] + t0[2]*t0[2])
-			t1Len := math.Sqrt(t1[0]*t1[0] + t1[1]*t1[1] + t1[2]*t1[2])
-			if t0Len > 0.001 && t1Len > 0.001 {
-				dot0 := (t0[0]*dx + t0[1]*dy + t0[2]*dz) / (t0Len * segLen)
-				dot1 := (t1[0]*dx + t1[1]*dy + t1[2]*dz) / (t1Len * segLen)
-				if dot0 > 0.99 && dot1 > 0.99 {
-					straight = true
-				}
-			}
-		}
-
-		if straight {
-			totalLength += segLen
-			continue
-		}
-
+		// No shortcut for straight looking pieces here. Long tangents can make
+		// the curve overshoot its end point and come back, which adds length.
+		//
 		// Hermite interpolation with enough subdivisions for accurate arc length.
 		// H(t) = h00*P0 + h10*T0 + h01*P1 + h11*T1
 		const subdivs = 32

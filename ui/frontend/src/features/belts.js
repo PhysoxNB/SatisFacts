@@ -45,6 +45,33 @@ function readUpgradeOptions() {
     };
 }
 
+// Highest tier that can be picked. With belts and lifts both ticked it's the
+// lower of the two, so the target is fine for both.
+function maxTargetMk() {
+    if ($('belt-override').checked) return 6;
+    const belts = $('belt-scope-belts').checked;
+    const lifts = $('belt-scope-lifts').checked;
+    if (belts && !lifts) return beltInventory.maxBeltMk;
+    if (lifts && !belts) return beltInventory.maxLiftMk;
+    return Math.min(beltInventory.maxBeltMk, beltInventory.maxLiftMk);
+}
+
+// Fills the dropdown and keeps the chosen tier if it's still allowed.
+function fillTargetOptions(wanted) {
+    const select = $('belt-target-mk');
+    const max = maxTargetMk();
+    const current = parseInt(wanted || select.value, 10) || 2;
+    select.innerHTML = '';
+    for (let mk = 2; mk <= max; mk++) {
+        const opt = document.createElement('option');
+        opt.value = mk;
+        opt.textContent = 'Mk' + mk;
+        select.appendChild(opt);
+    }
+    select.disabled = max < 2;
+    if (max >= 2) select.value = Math.min(current, max);
+}
+
 function restoreUpgradeOptions(opts) {
     if (!opts) return;
     const set = (id, val) => { const el = $(id); if (el && val !== undefined) el.checked = val; };
@@ -52,8 +79,6 @@ function restoreUpgradeOptions(opts) {
     set('belt-scope-lifts', opts.lifts);
     set('belt-scope-pipes', opts.pipes);
     set('belt-override', opts.override);
-    const targetSelect = $('belt-target-mk');
-    if (targetSelect && opts.targetMk) targetSelect.value = opts.targetMk;
 }
 
 // Returns true when the upgrade options section was rendered, i.e. when there is
@@ -128,11 +153,7 @@ function renderBeltInventory() {
     html += '</div>';
     html += '<div class="belt-target-row">';
     html += '<label>' + t('belts.target_tier') + '</label>';
-    html += '<select id="belt-target-mk" class="text-input">';
-    for (let mk = 2; mk <= 6; mk++) {
-        html += `<option value="${mk}">Mk${mk}</option>`;
-    }
-    html += '</select>';
+    html += '<select id="belt-target-mk" class="text-input"></select>';
     html += '</div>';
     html += '</div>';
 
@@ -154,6 +175,10 @@ function renderBeltInventory() {
     // A re-render (e.g. language switch) rebuilds this section from scratch, so
     // without this the user's chosen target tier and scope silently reset.
     restoreUpgradeOptions(prevOptions);
+    fillTargetOptions(prevOptions?.targetMk);
+    ['belt-scope-belts', 'belt-scope-lifts', 'belt-override'].forEach(id => {
+        $(id).addEventListener('change', () => fillTargetOptions());
+    });
     return true;
 }
 
@@ -192,7 +217,8 @@ export function initBelts() {
         const upgradeBelts = !!opts.belts;
         const upgradeLifts = !!opts.lifts;
         const upgradePipes = !!opts.pipes;
-        const targetMk = parseInt(opts.targetMk, 10);
+        // Empty when only Mk1 is unlocked, the check below then says so.
+        const targetMk = parseInt(opts.targetMk, 10) || 2;
         const override = !!opts.override;
 
         if (!upgradeBelts && !upgradeLifts && !upgradePipes) {
@@ -207,6 +233,10 @@ export function initBelts() {
             }
             if (upgradeLifts && targetMk > beltInventory.maxLiftMk) {
                 showToast(t('belts.target_exceeds', { type: t('belts.conveyor_lifts').toLowerCase(), target: targetMk, max: beltInventory.maxLiftMk }) + ' ' + t('belts.enable_override'), 'error');
+                return;
+            }
+            if (upgradePipes && beltInventory.maxPipeMk < 2) {
+                showToast(t('belts.target_exceeds', { type: t('belts.pipelines').toLowerCase(), target: 2, max: beltInventory.maxPipeMk }) + ' ' + t('belts.enable_override'), 'error');
                 return;
             }
         }

@@ -408,7 +408,7 @@ func (a *App) LoadDepotItems(savePath string) (items []DepotItemInfo, err error)
 				ItemClass:   item.ItemClass,
 				DisplayName: name,
 				Amount:      item.Amount,
-				StackSize:   extraction.GetStackSize(name),
+				StackSize:   extraction.GetStackSize(item.ItemClass),
 			}
 		}
 		return result, nil

@@ -1,8 +1,6 @@
 package extraction
 
-import (
-	"strings"
-)
+import "satisfacts/parser"
 
 // BuildResolvedInventories turns each building's input/output inventory refs
 // into the actual stacks they point at.
@@ -65,7 +63,7 @@ func parseInventoryStacks(stacks []interface{}) []InventoryStack {
 		count := getNumItemsFromStack(structProps)
 
 		// Fluids are stored in liters; show them in m³.
-		isFluid := isFluidItem(itemName)
+		isFluid := isFluidItem(itemPath)
 		var countFloat float64
 		if isFluid {
 			countFloat = float64(count) / 1000.0
@@ -76,23 +74,12 @@ func parseInventoryStacks(stacks []interface{}) []InventoryStack {
 		result = append(result, InventoryStack{
 			Item:      itemName,
 			Count:     countFloat,
-			StackSize: GetStackSize(itemName),
+			StackSize: GetStackSize(itemPath),
 			rawClass:  itemPath,
 			numItems:  count,
 		})
 	}
 	return result
-}
-
-// isFluidItem reports whether an item name is a known fluid or gas.
-func isFluidItem(itemName string) bool {
-	itemLower := strings.ToLower(itemName)
-	for _, f := range fluidNames {
-		if strings.Contains(itemLower, strings.ToLower(f)) {
-			return true
-		}
-	}
-	return false
 }
 
 // computeInventoryFill returns the fill percentage (0-100) of an inventory.
@@ -116,4 +103,42 @@ func computeInventoryFill(stacks []InventoryStack, totalSlots int) int {
 		pct = 100
 	}
 	return int(pct)
+}
+
+// fluidCapacity returns how many liters fit in an inventory, or 0 if it doesn't
+// hold a fluid. The save has the size of each slot, which matters because fluid
+// wagons and platforms got bigger in newer game versions.
+func fluidCapacity(obj *parser.SaveObject, stacks []InventoryStack) int {
+	if len(stacks) == 0 || !isFluidItem(stacks[0].rawClass) {
+		return 0
+	}
+	sizes, _ := GetPropArray(obj, "mArbitrarySlotSizes")
+	total := 0
+	for _, size := range sizes {
+		if v, ok := size.(int32); ok {
+			total += int(v)
+		}
+	}
+	return total
+}
+
+// inventoryFill returns how full an inventory is in percent. ok is false if
+// there's no inventory or we don't know how much fits in.
+func (e *ExtractedData) inventoryFill(invRef string) (pct int, ok bool) {
+	stacks, ok := e.InventoryStacks[invRef]
+	if !ok {
+		return 0, false
+	}
+	if len(stacks) == 0 || !isFluidItem(stacks[0].rawClass) {
+		return computeInventoryFill(stacks, e.InventoryTotalSlots[invRef]), true
+	}
+	capacity := e.inventoryFluidCapacity[invRef]
+	if capacity == 0 {
+		return 0, false
+	}
+	liters := 0
+	for _, stack := range stacks {
+		liters += stack.numItems
+	}
+	return min(liters*100/capacity, 100), true
 }

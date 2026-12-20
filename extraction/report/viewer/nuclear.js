@@ -6,7 +6,8 @@
         var nw = (d.analytics && d.analytics.nuclearWaste) || {};
         var TAB_COLOR = '#9ca3af';
 
-        if (!nw || !nw.plant_count) {
+        // Waste can still be lying around after the last plant is gone.
+        if (!nw.plant_count && !nw.total_stored_waste) {
             c.appendChild(section(t('section.nuclear_power')));
             c.appendChild(emptyState(t('empty.no_nuclear')));
             return;
@@ -18,7 +19,7 @@
         s1.classList.add('card-section');
         var grid = cardGrid(5);
         grid.appendChild(card(t('card.nuclear_plants'), nw.plant_count || 0, '', TAB_COLOR));
-        grid.appendChild(card(t('card.avg_clock_speed'), (nw.average_clock_speed || 0).toFixed(1) + '%', '', TAB_COLOR));
+        if (nw.plant_count) grid.appendChild(card(t('card.avg_clock_speed'), (nw.average_clock_speed || 0).toFixed(1) + '%', '', TAB_COLOR));
         grid.appendChild(card(t('card.waste_production'), (nw.total_waste_production || 0).toFixed(1) + ' /min', '', TAB_COLOR));
         grid.appendChild(card(t('card.stored_waste'), fmt(nw.total_stored_waste || 0), t('desc.containers', (nw.waste_containers || 0)), TAB_COLOR));
         s1.appendChild(grid);

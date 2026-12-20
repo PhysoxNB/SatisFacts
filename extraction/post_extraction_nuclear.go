@@ -59,6 +59,7 @@ func extractNuclearPlant(bf *BuildingFacts, instanceName string, waste *NuclearW
 		Supplemental: int(supplemental),
 		FuelType:     fuelType,
 		ClockSpeed:   clockSpeed * 100,
+		Producing:    bf.WireCount > 0 && generatorIsProducing(bf),
 		Location:     plantLoc,
 	})
 	waste.TotalWaste += plantWaste
